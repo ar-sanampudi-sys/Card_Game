@@ -3,6 +3,7 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package com.mycompany.cardgame;
+import java.util.Random;
 
 /**
  *
@@ -109,6 +110,17 @@ public class GameMenu extends javax.swing.JFrame {
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
         // TODO add your handling code here:
+        Random rand = new Random();
+        int n = rand.nextInt(2);
+        if (n==0){
+            VictoryMenu victory = new VictoryMenu();
+            victory.setVisible(true);
+            this.dispose();
+        } else{
+            DefeatMenu defeat = new DefeatMenu();
+            defeat.setVisible(true);
+            this.dispose();
+        }
     }//GEN-LAST:event_jButton1ActionPerformed
 
     /**
