@@ -43,4 +43,8 @@ public class Enemy {
         this.block = Math.max(0, this.block - amount);
         this.health -= damageAfterBlock;
     }
+
+    public void heal(int amount) {
+        this.health += amount;
+    }
 }

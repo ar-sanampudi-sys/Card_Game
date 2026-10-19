@@ -21,6 +21,7 @@ public class MainFrame extends JFrame {
     private HandPanel handPanel;
     private JLabel statusLabel;
     private boolean isBorderless = false;
+    private boolean gameOverPromptShown = false;
 
     public MainFrame() {
         this.setTitle("Card-playing Dungeon Crawler");
@@ -30,7 +31,6 @@ public class MainFrame extends JFrame {
         cardLayout = new CardLayout();
         mainContainer = new JPanel(cardLayout);
 
-        // Pass game start callback, borderless toggler, and state getter to MainMenuPanel
         MainMenuPanel mainMenuPanel = new MainMenuPanel(
             this::startGame, 
             this::setBorderlessWindowed, 
@@ -47,7 +47,6 @@ public class MainFrame extends JFrame {
 
         this.isBorderless = borderless;
 
-        // Dispose temporary native OS window resources to modify undecorated state
         this.dispose();
         this.setUndecorated(borderless);
         this.setExtendedState(JFrame.MAXIMIZED_BOTH);
@@ -60,6 +59,7 @@ public class MainFrame extends JFrame {
 
     private void startGame() {
         this.gameManager = new GameManager();
+        this.gameOverPromptShown = false;
 
         JPanel gamePanel = new JPanel(new BorderLayout());
 
@@ -85,6 +85,27 @@ public class MainFrame extends JFrame {
         updateStatus();
         mapPanel.repaint();
         handPanel.refreshHandView();
+
+        // Check for Game Over conditions and pop open prompt dialogs
+        if (gameManager != null && gameManager.isGameOver() && !gameOverPromptShown) {
+            gameOverPromptShown = true;
+
+            if (gameManager.getPlayer().getHealth() <= 0) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "DEFEAT! Your health reached 0.",
+                    "Game Over",
+                    JOptionPane.ERROR_MESSAGE
+                );
+            } else if (gameManager.getEnemies().isEmpty()) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "VICTORY! All dungeon enemies have been defeated!",
+                    "Victory",
+                    JOptionPane.INFORMATION_MESSAGE
+                );
+            }
+        }
     }
 
     private void updateStatus() {

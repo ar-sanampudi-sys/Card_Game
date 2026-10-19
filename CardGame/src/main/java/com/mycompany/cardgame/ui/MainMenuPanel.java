@@ -8,6 +8,8 @@ package com.mycompany.cardgame.ui;
  *
  * @author unnud
  */
+import com.mycompany.cardgame.engine.GameManager;
+
 import javax.swing.*;
 import java.awt.*;
 import java.util.function.Consumer;
@@ -134,14 +136,42 @@ public class MainMenuPanel extends JPanel {
     private void showGameOptionsDialog(JDialog parentDialog) {
         JDialog gameDialog = new JDialog(parentDialog, "Game Options", true);
         gameDialog.setLayout(new BorderLayout(10, 10));
-        gameDialog.setSize(280, 130);
+        gameDialog.setSize(400, 220);
         gameDialog.setLocationRelativeTo(parentDialog);
 
-        // Displays N/A as per SRS requirement REQ-4 (3.1.3)[cite: 1]
-        JLabel naLabel = new JLabel("N/A", SwingConstants.CENTER);
-        naLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
+        JPanel mainPanel = new JPanel(new GridLayout(2, 1, 10, 10));
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        gameDialog.add(naLabel, BorderLayout.CENTER);
+        // Player Trap Damage Slider
+        JPanel playerTrapPanel = new JPanel(new BorderLayout(5, 5));
+        JLabel playerTrapLabel = new JLabel(" Player Trap Damage: ");
+        JSlider playerTrapSlider = new JSlider(1, 10, GameManager.getPlayerTrapDamage());
+        playerTrapSlider.setMajorTickSpacing(1);
+        playerTrapSlider.setMinorTickSpacing(1);
+        playerTrapSlider.setPaintTicks(true);
+        playerTrapSlider.setPaintLabels(true);
+        playerTrapSlider.setSnapToTicks(true);
+        playerTrapSlider.addChangeListener(e -> GameManager.setPlayerTrapDamage(playerTrapSlider.getValue()));
+        playerTrapPanel.add(playerTrapLabel, BorderLayout.WEST);
+        playerTrapPanel.add(playerTrapSlider, BorderLayout.CENTER);
+
+        // Enemy Trap Damage Slider
+        JPanel enemyTrapPanel = new JPanel(new BorderLayout(5, 5));
+        JLabel enemyTrapLabel = new JLabel(" Enemy Trap Damage:  ");
+        JSlider enemyTrapSlider = new JSlider(1, 10, GameManager.getEnemyTrapDamage());
+        enemyTrapSlider.setMajorTickSpacing(1);
+        enemyTrapSlider.setMinorTickSpacing(1);
+        enemyTrapSlider.setPaintTicks(true);
+        enemyTrapSlider.setPaintLabels(true);
+        enemyTrapSlider.setSnapToTicks(true);
+        enemyTrapSlider.addChangeListener(e -> GameManager.setEnemyTrapDamage(enemyTrapSlider.getValue()));
+        enemyTrapPanel.add(enemyTrapLabel, BorderLayout.WEST);
+        enemyTrapPanel.add(enemyTrapSlider, BorderLayout.CENTER);
+
+        mainPanel.add(playerTrapPanel);
+        mainPanel.add(enemyTrapPanel);
+
+        gameDialog.add(mainPanel, BorderLayout.CENTER);
         gameDialog.setVisible(true);
     }
 }
