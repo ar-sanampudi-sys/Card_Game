@@ -46,7 +46,6 @@ public class MainFrame extends JFrame {
         if (this.isBorderless == borderless) return;
 
         this.isBorderless = borderless;
-
         this.dispose();
         this.setUndecorated(borderless);
         this.setExtendedState(JFrame.MAXIMIZED_BOTH);
@@ -63,18 +62,18 @@ public class MainFrame extends JFrame {
 
         JPanel gamePanel = new JPanel(new BorderLayout());
 
-        // Status Bar
+        // Status Header
         statusLabel = new JLabel("", SwingConstants.CENTER);
         statusLabel.setFont(new Font("SansSerif", Font.BOLD, 16));
         updateStatus();
         gamePanel.add(statusLabel, BorderLayout.NORTH);
 
-        // Map Display
+        // Grid Map Panel
         mapPanel = new MapPanel(gameManager);
         gamePanel.add(mapPanel, BorderLayout.CENTER);
 
-        // Bottom Hand Display
-        handPanel = new HandPanel(gameManager, this::refreshGameUI);
+        // Hand Panel (with MapPanel reference for hover highlights)
+        handPanel = new HandPanel(gameManager, mapPanel, this::refreshGameUI);
         gamePanel.add(handPanel, BorderLayout.SOUTH);
 
         mainContainer.add(gamePanel, "GAME");
@@ -86,7 +85,6 @@ public class MainFrame extends JFrame {
         mapPanel.repaint();
         handPanel.refreshHandView();
 
-        // Check for Game Over conditions and pop open prompt dialogs
         if (gameManager != null && gameManager.isGameOver() && !gameOverPromptShown) {
             gameOverPromptShown = true;
 

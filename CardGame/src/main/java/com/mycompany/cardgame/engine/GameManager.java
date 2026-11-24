@@ -17,7 +17,6 @@ import java.util.TimerTask;
  */
 
 public class GameManager {
-    // Configurable trap damage settings separated by entity type
     private static int playerTrapDamage = 3;
     private static int enemyTrapDamage = 3;
 
@@ -26,40 +25,28 @@ public class GameManager {
     private final List<Enemy> enemies;
     private final Random random = new Random();
     private boolean gameOver = false;
+    private List<int[]> lastAttackTargets = new ArrayList<>();
 
     public GameManager() {
         MapGenerator generator = new MapGenerator();
         this.map = generator.generateMap();
         
-        // Spawn player in center of 50x50 grid
         int startX = 25;
         int startY = 25;
         this.player = new Player(startX, startY);
         this.map[startX][startY] = new Tile(startX, startY, TileType.LAND);
 
-        // Assign player initial cards (2 of each class - REQ-2 3.3.3)
         assignStartingCards(this.player.getHand());
 
-        // Spawn 3 enemies at least 4 tiles away (REQ-2 3.4.3)
         this.enemies = new ArrayList<>();
         spawnEnemies(3, startX, startY);
     }
 
-    public static int getPlayerTrapDamage() {
-        return playerTrapDamage;
-    }
+    public static int getPlayerTrapDamage() { return playerTrapDamage; }
+    public static void setPlayerTrapDamage(int damage) { playerTrapDamage = Math.max(1, damage); }
 
-    public static void setPlayerTrapDamage(int damage) {
-        playerTrapDamage = Math.max(1, damage);
-    }
-
-    public static int getEnemyTrapDamage() {
-        return enemyTrapDamage;
-    }
-
-    public static void setEnemyTrapDamage(int damage) {
-        enemyTrapDamage = Math.max(1, damage);
-    }
+    public static int getEnemyTrapDamage() { return enemyTrapDamage; }
+    public static void setEnemyTrapDamage(int damage) { enemyTrapDamage = Math.max(1, damage); }
 
     private void assignStartingCards(List<Card> hand) {
         hand.add(generateRandomMovementCard());
@@ -81,18 +68,18 @@ public class GameManager {
                 assignStartingCards(enemy.getHand());
                 enemies.add(enemy);
                 
-                // Convert enemy spawn tile to LAND
                 map[ex][ey] = new Tile(ex, ey, TileType.LAND);
                 created++;
             }
         }
     }
 
-    public boolean playMovementCard(MovementCard card) {
-        if (gameOver) return false;
+    public boolean playMovementCard(MovementCard card, Direction direction) {
+        if (gameOver || card == null || direction == null) return false;
 
-        int newX = player.getX() + card.getDeltaX();
-        int newY = player.getY() + card.getDeltaY();
+        int[] delta = card.getDeltaForDirection(direction);
+        int newX = player.getX() + delta[0];
+        int newY = player.getY() + delta[1];
 
         if (newX >= 0 && newX < MapGenerator.GRID_SIZE && newY >= 0 && newY < MapGenerator.GRID_SIZE) {
             player.setPosition(newX, newY);
@@ -105,22 +92,48 @@ public class GameManager {
         return false;
     }
 
-    public boolean playDamageCard(DamageCard card, Enemy target) {
-        if (gameOver || !enemies.contains(target)) return false;
+    /**
+     * Plays a single-target or multi-tile AOE damage card rotated in the chosen cardinal direction.
+     */
+    public boolean playDamageCard(DamageCard card, Direction direction) {
+        if (gameOver || card == null || direction == null) return false;
 
-        int diffX = Math.abs(player.getX() - target.getX());
-        int diffY = Math.abs(player.getY() - target.getY());
+        List<int[]> deltas = card.getDeltasForDirection(direction);
+        List<int[]> validTargets = new ArrayList<>();
 
-        if (diffX <= card.getRangeX() && diffY <= card.getRangeY()) {
-            target.takeDamage(card.getValue());
-            if (target.getHealth() <= 0) {
-                enemies.remove(target);
-                checkVictoryCondition();
+        for (int[] delta : deltas) {
+            int targetX = player.getX() + delta[0];
+            int targetY = player.getY() + delta[1];
+            if (targetX >= 0 && targetX < MapGenerator.GRID_SIZE && targetY >= 0 && targetY < MapGenerator.GRID_SIZE) {
+                validTargets.add(new int[]{targetX, targetY});
             }
-            updateEnemyTurns();
-            return true;
         }
-        return false;
+
+        if (validTargets.isEmpty()) {
+            return false;
+        }
+
+        this.lastAttackTargets = validTargets;
+
+        List<Enemy> defeatedEnemies = new ArrayList<>();
+        for (int[] target : validTargets) {
+            for (Enemy enemy : enemies) {
+                if (enemy.getX() == target[0] && enemy.getY() == target[1] && !defeatedEnemies.contains(enemy)) {
+                    enemy.takeDamage(card.getValue());
+                    if (enemy.getHealth() <= 0) {
+                        defeatedEnemies.add(enemy);
+                    }
+                }
+            }
+        }
+
+        if (!defeatedEnemies.isEmpty()) {
+            enemies.removeAll(defeatedEnemies);
+            checkVictoryCondition();
+        }
+
+        updateEnemyTurns();
+        return true;
     }
 
     public void playBlockCard(BlockCard card) {
@@ -225,7 +238,7 @@ public class GameManager {
             if (card instanceof DamageCard dmgCard) {
                 int diffX = Math.abs(enemy.getX() - player.getX());
                 int diffY = Math.abs(enemy.getY() - player.getY());
-                if (diffX <= dmgCard.getRangeX() && diffY <= dmgCard.getRangeY()) {
+                if (diffX <= 1 && diffY <= 1) {
                     player.takeDamage(dmgCard.getValue());
                     checkDefeatCondition();
                     return;
@@ -261,15 +274,53 @@ public class GameManager {
     }
 
     private MovementCard generateRandomMovementCard() {
-        int dx = random.nextInt(3) - 1;
-        int dy = random.nextInt(3) - 1;
-        if (dx == 0 && dy == 0) dx = 1;
-        return new MovementCard("Step Card", dx, dy);
+        int type = random.nextInt(5);
+        return switch (type) {
+            case 0 -> new MovementCard("Straight Dash", 0, -2);
+            case 1 -> new MovementCard("Diagonal Leap", 1, -1);
+            case 2 -> new MovementCard("Knight Step",   1, -2);
+            case 3 -> new MovementCard("Sidestep",      1,  0);
+            default-> new MovementCard("Forward Step",  0, -1);
+        };
     }
 
+    /**
+     * Generates single-target and multi-tile AOE damage cards with distinct shapes.
+     */
     private DamageCard generateRandomDamageCard() {
-        int damage = random.nextInt(4) + 3;
-        return new DamageCard("Strike Card", damage, 1, 1);
+        int type = random.nextInt(5);
+        return switch (type) {
+            case 0 -> new DamageCard(
+                "Cleave",
+                "Sweeps a 3-tile wide arc in front of you for 4 damage.",
+                4,
+                List.of(new int[]{0, -1}, new int[]{-1, -1}, new int[]{1, -1})
+            );
+            case 1 -> new DamageCard(
+                "Piercing Lunge",
+                "Strikes 2 tiles in a straight line ahead for 5 damage.",
+                5,
+                List.of(new int[]{0, -1}, new int[]{0, -2})
+            );
+            case 2 -> new DamageCard(
+                "Whirlwind",
+                "Hits all 4 adjacent cardinal tiles around you for 3 damage.",
+                3,
+                List.of(new int[]{0, -1}, new int[]{0, 1}, new int[]{-1, 0}, new int[]{1, 0})
+            );
+            case 3 -> new DamageCard(
+                "Diagonal Slash",
+                "Strikes 1 tile diagonally forward-right for 6 damage.",
+                6,
+                List.of(new int[]{1, -1})
+            );
+            default -> new DamageCard(
+                "Forward Thrust",
+                "Strikes 1 tile directly ahead for 7 damage.",
+                7,
+                List.of(new int[]{0, -1})
+            );
+        };
     }
 
     private BlockCard generateRandomBlockCard() {
@@ -281,4 +332,5 @@ public class GameManager {
     public Player getPlayer() { return player; }
     public List<Enemy> getEnemies() { return enemies; }
     public boolean isGameOver() { return gameOver; }
+    public List<int[]> getLastAttackTargets() {return lastAttackTargets;}
 }

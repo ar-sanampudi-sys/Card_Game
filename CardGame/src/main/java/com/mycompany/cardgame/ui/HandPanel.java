@@ -15,27 +15,32 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.List;
 
 public class HandPanel extends JPanel {
     private final GameManager gameManager;
-    private final JLabel descriptionLabel;
+    private final MapPanel mapPanel;
+    private final Runnable onTurnPlayed;
+    private final JLabel tooltipLabel;
     private final JPanel cardsContainer;
-    private final Runnable refreshCallback;
 
-    public HandPanel(GameManager gameManager, Runnable refreshCallback) {
+    public HandPanel(GameManager gameManager, MapPanel mapPanel, Runnable onTurnPlayed) {
         this.gameManager = gameManager;
-        this.refreshCallback = refreshCallback;
+        this.mapPanel = mapPanel;
+        this.onTurnPlayed = onTurnPlayed;
+
         this.setLayout(new BorderLayout());
-        this.setPreferredSize(new Dimension(600, 200)); // Bottom 1/3 area allocation
-        this.setBorder(BorderFactory.createTitledBorder("Player Hand & Card Details"));
+        this.setPreferredSize(new Dimension(800, 220));
+        this.setBackground(new Color(30, 30, 30));
 
-        // Description panel for mouseover card inspection (REQ-4 3.3.3)
-        descriptionLabel = new JLabel("Hover over a card to inspect its effect.", SwingConstants.CENTER);
-        descriptionLabel.setPreferredSize(new Dimension(600, 30));
-        descriptionLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        this.add(descriptionLabel, BorderLayout.NORTH);
+        tooltipLabel = new JLabel(" Hover over a card to view details", SwingConstants.CENTER);
+        tooltipLabel.setForeground(Color.WHITE);
+        tooltipLabel.setFont(new Font("SansSerif", Font.ITALIC, 14));
+        tooltipLabel.setPreferredSize(new Dimension(800, 30));
+        this.add(tooltipLabel, BorderLayout.NORTH);
 
-        cardsContainer = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+        cardsContainer = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+        cardsContainer.setBackground(new Color(30, 30, 30));
         this.add(cardsContainer, BorderLayout.CENTER);
 
         refreshHandView();
@@ -43,49 +48,141 @@ public class HandPanel extends JPanel {
 
     public void refreshHandView() {
         cardsContainer.removeAll();
-        Player player = gameManager.getPlayer();
 
-        for (Card card : player.getHand()) {
-            JButton cardButton = new JButton(card.getName());
-            cardButton.setPreferredSize(new Dimension(110, 80));
-
-            // Set visual colors according to card subclass (REQ-3 3.3.3)
-            if (card instanceof MovementCard) cardButton.setBackground(new Color(173, 216, 230));
-            else if (card instanceof DamageCard) cardButton.setBackground(new Color(255, 182, 193));
-            else if (card instanceof BlockCard) cardButton.setBackground(new Color(144, 238, 144));
-
-            // Mouse hover listener displaying effect text (REQ-4 3.3.3)
-            cardButton.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    descriptionLabel.setText(card.getDescription());
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    descriptionLabel.setText("Hover over a card to inspect its effect.");
-                }
-            });
-
-            // Card click action handler
-            cardButton.addActionListener(e -> {
-                if (card instanceof MovementCard mCard) {
-                    gameManager.playMovementCard(mCard);
-                } else if (card instanceof BlockCard bCard) {
-                    gameManager.playBlockCard(bCard);
-                } else if (card instanceof DamageCard dCard) {
-                    if (!gameManager.getEnemies().isEmpty()) {
-                        // Attacks closest enemy target
-                        gameManager.playDamageCard(dCard, gameManager.getEnemies().get(0));
-                    }
-                }
-                refreshCallback.run(); // Redraw UI state
-            });
-
-            cardsContainer.add(cardButton);
+        if (gameManager != null && gameManager.getPlayer() != null) {
+            List<Card> hand = gameManager.getPlayer().getHand();
+            for (Card card : hand) {
+                JButton cardBtn = createCardButton(card);
+                cardsContainer.add(cardBtn);
+            }
         }
 
         cardsContainer.revalidate();
         cardsContainer.repaint();
+    }
+
+    private JButton createCardButton(Card card) {
+        JButton btn = new JButton(card.getName());
+        btn.setPreferredSize(new Dimension(130, 140));
+        btn.setFont(new Font("SansSerif", Font.BOLD, 13));
+        btn.setFocusPainted(false);
+
+        // Color coding by card category
+        if (card instanceof MovementCard) {
+            btn.setBackground(new Color(70, 130, 180)); // Steel Blue
+            btn.setForeground(Color.WHITE);
+        } else if (card instanceof DamageCard) {
+            btn.setBackground(new Color(178, 34, 34));  // Crimson
+            btn.setForeground(Color.WHITE);
+        } else if (card instanceof BlockCard) {
+            btn.setBackground(new Color(46, 139, 87));  // Sea Green
+            btn.setForeground(Color.WHITE);
+        }
+
+        // Mouse Hover Listeners for Tooltips & Map Preview
+        btn.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                tooltipLabel.setText(card.getDescription());
+                if (card instanceof MovementCard moveCard) {
+                    mapPanel.setHoveredMovementCard(moveCard);
+                }
+                if (card instanceof DamageCard damCard) {
+                    mapPanel.setHoveredDamageCard(damCard);
+                }
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                tooltipLabel.setText(" Hover over a card to view details");
+                if (card instanceof MovementCard) {
+                    mapPanel.setHoveredMovementCard(null);
+                }
+                if (card instanceof DamageCard) {
+                    mapPanel.setHoveredDamageCard(null);
+                }
+            }
+        });
+
+        // Click Event Listeners
+        btn.addActionListener(e -> {
+            if (gameManager.isGameOver()) return;
+
+            if (card instanceof MovementCard moveCard) {
+                promptAndPlayMovementCard(moveCard);
+            } else if (card instanceof DamageCard dmgCard) {
+                promptAndPlayDamageCard(dmgCard);
+            } else if (card instanceof BlockCard blockCard) {
+                gameManager.playBlockCard(blockCard);
+                onTurnPlayed.run();
+            }
+        });
+
+        return btn;
+    }
+
+    private void promptAndPlayMovementCard(MovementCard moveCard) {
+        String[] options = {"UP (▲)", "DOWN (▼)", "LEFT (◀)", "RIGHT (▶)", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(
+            this,
+            "Select direction to play " + moveCard.getName() + ":",
+            "Movement Direction",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[0]
+        );
+
+        Direction direction = switch (choice) {
+            case 0 -> Direction.UP;
+            case 1 -> Direction.DOWN;
+            case 2 -> Direction.LEFT;
+            case 3 -> Direction.RIGHT;
+            default -> null;
+        };
+
+        if (direction != null) {
+            mapPanel.setHoveredMovementCard(null);
+            boolean moved = gameManager.playMovementCard(moveCard, direction);
+            if (!moved) {
+                JOptionPane.showMessageDialog(this, "Cannot move out of map boundaries!", "Invalid Move", JOptionPane.WARNING_MESSAGE);
+            } else {
+                onTurnPlayed.run();
+            }
+        }
+    }
+
+    private void promptAndPlayDamageCard(DamageCard dmgCard) {
+        String[] options = {"UP (▲)", "DOWN (▼)", "LEFT (◀)", "RIGHT (▶)", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(
+            this,
+            "Select direction to attack with " + dmgCard.getName() + ":",
+            "Attack Direction",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[0]
+        );
+
+        Direction direction = switch (choice) {
+            case 0 -> Direction.UP;
+            case 1 -> Direction.DOWN;
+            case 2 -> Direction.LEFT;
+            case 3 -> Direction.RIGHT;
+            default -> null;
+        };
+
+        if (direction != null) {
+            mapPanel.setHoveredDamageCard(null);
+            boolean executed = gameManager.playDamageCard(dmgCard, direction);
+            if (!executed) {
+                JOptionPane.showMessageDialog(this, "Attack target is out of map boundaries!", "Invalid Attack", JOptionPane.WARNING_MESSAGE);
+            } else {
+                mapPanel.showAttackEffect(gameManager.getLastAttackTargets());
+                onTurnPlayed.run();
+            }
+        }
     }
 }
