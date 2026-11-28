@@ -27,7 +27,6 @@ public class MapPanel extends JPanel {
         this.gameManager = gameManager;
         this.setBackground(Color.BLACK);
 
-        // Clears the attack slash graphic after 400ms
         this.attackFlashTimer = new Timer(400, e -> {
             activeAttackTiles.clear();
             repaint();
@@ -87,9 +86,23 @@ public class MapPanel extends JPanel {
             }
         }
 
+        // 2. Render Telegraphed Enemy Attack Target Tiles
+        for (Enemy enemy : gameManager.getEnemies()) {
+            for (int[] target : gameManager.getEnemyTargetedTiles(enemy)) {
+                int tx = offsetX + (target[0] * tileSize);
+                int ty = offsetY + (target[1] * tileSize);
+
+                g2d.setColor(new Color(220, 20, 60, 145));
+                g2d.fillRect(tx, ty, tileSize - 1, tileSize - 1);
+
+                g2d.setColor(Color.MAGENTA);
+                g2d.drawRect(tx, ty, tileSize - 1, tileSize - 1);
+            }
+        }
+
         Player player = gameManager.getPlayer();
 
-        // 2. Render Hover Movement Indicators (Cyan)
+        // 3. Render Hover Movement Indicators (Cyan)
         if (hoveredMovementCard != null && player != null) {
             for (Direction dir : Direction.values()) {
                 int[] delta = hoveredMovementCard.getDeltaForDirection(dir);
@@ -111,7 +124,7 @@ public class MapPanel extends JPanel {
             }
         }
 
-        // 3. Render Hover Damage Attack Indicators (High-Contrast Amber/Yellow)
+        // 4. Render Hover Damage Attack Indicators (High-Contrast Amber/Yellow)
         if (hoveredDamageCard != null && player != null) {
             for (Direction dir : Direction.values()) {
                 List<int[]> deltas = hoveredDamageCard.getDeltasForDirection(dir);
@@ -124,10 +137,10 @@ public class MapPanel extends JPanel {
                         int hx = offsetX + (targetX * tileSize);
                         int hy = offsetY + (targetY * tileSize);
 
-                        g2d.setColor(new Color(255, 140, 0, 175)); // Bright Orange fill
+                        g2d.setColor(new Color(255, 140, 0, 175));
                         g2d.fillRect(hx, hy, tileSize - 1, tileSize - 1);
 
-                        g2d.setColor(Color.YELLOW); // High-visibility border
+                        g2d.setColor(Color.YELLOW);
                         g2d.drawRect(hx, hy, tileSize - 1, tileSize - 1);
 
                         if (i == 0) {
@@ -138,7 +151,7 @@ public class MapPanel extends JPanel {
             }
         }
 
-        // 4. Render Active Attack Slash Effect (400ms Flash on Play)
+        // 5. Render Active Attack Slash Effect (400ms Flash on Play)
         if (!activeAttackTiles.isEmpty()) {
             Stroke oldStroke = g2d.getStroke();
             g2d.setStroke(new BasicStroke(2.5f));
@@ -150,7 +163,6 @@ public class MapPanel extends JPanel {
                 g2d.setColor(new Color(255, 40, 40, 200));
                 g2d.fillRect(ax, ay, tileSize - 1, tileSize - 1);
 
-                // White X-slash across the struck tile
                 g2d.setColor(Color.WHITE);
                 g2d.drawLine(ax + 2, ay + 2, ax + tileSize - 3, ay + tileSize - 3);
                 g2d.drawLine(ax + tileSize - 3, ay + 2, ax + 2, ay + tileSize - 3);
@@ -158,15 +170,21 @@ public class MapPanel extends JPanel {
             g2d.setStroke(oldStroke);
         }
 
-        // 5. Render Enemies (Red Circles)
-        g2d.setColor(Color.RED);
+        // 6. Render Enemies (Red Circles)
         for (Enemy enemy : gameManager.getEnemies()) {
             int ex = offsetX + (enemy.getX() * tileSize);
             int ey = offsetY + (enemy.getY() * tileSize);
+
+            g2d.setColor(Color.RED);
             g2d.fillOval(ex, ey, tileSize - 1, tileSize - 1);
+
+            if (enemy.getPendingAttack() != null) {
+                g2d.setColor(Color.MAGENTA);
+                g2d.drawOval(ex - 1, ey - 1, tileSize + 1, tileSize + 1);
+            }
         }
 
-        // 6. Render Player (Green Circle)
+        // 7. Render Player (Green Circle)
         if (player != null) {
             g2d.setColor(Color.GREEN);
             int px = offsetX + (player.getX() * tileSize);

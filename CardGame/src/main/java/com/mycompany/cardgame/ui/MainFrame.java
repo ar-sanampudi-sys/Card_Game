@@ -8,10 +8,13 @@ package com.mycompany.cardgame.ui;
  *
  * @author unnud
  */
-import com.mycompany.cardgame.engine.GameManager;
+import com.mycompany.cardgame.engine.*;
+import com.mycompany.cardgame.model.*;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainFrame extends JFrame {
     private final CardLayout cardLayout;
@@ -108,11 +111,28 @@ public class MainFrame extends JFrame {
 
     private void updateStatus() {
         if (gameManager != null && statusLabel != null) {
+            List<String> intents = new ArrayList<>();
+            for (Enemy enemy : gameManager.getEnemies()) {
+                if (enemy.getPendingAttack() != null) {
+                    intents.add(String.format(
+                        "%s (%d dmg, pause:%d)",
+                        enemy.getPendingAttack().getName(),
+                        enemy.getPendingAttack().getValue(),
+                        enemy.getMovePauseTurns()
+                    ));
+                }
+            }
+
+            String intentSummary = intents.isEmpty()
+                ? "None"
+                : String.join(", ", intents);
+
             statusLabel.setText(String.format(
-                " Player Health: %d | Block: %d | Active Enemies: %d",
+                " Player Health: %d | Block: %d | Active Enemies: %d | Incoming Attacks: %s",
                 gameManager.getPlayer().getHealth(),
                 gameManager.getPlayer().getBlock(),
-                gameManager.getEnemies().size()
+                gameManager.getEnemies().size(),
+                intentSummary
             ));
         }
     }

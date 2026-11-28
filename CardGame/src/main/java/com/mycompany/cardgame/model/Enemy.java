@@ -17,6 +17,9 @@ public class Enemy {
     private int x;
     private int y;
     private final List<Card> hand;
+    private DamageCard pendingAttack;
+    private Direction pendingAttackDirection;
+    private int movePauseTurns;
 
     public Enemy(int health, int x, int y) {
         this.health = health;
@@ -24,27 +27,58 @@ public class Enemy {
         this.x = x;
         this.y = y;
         this.hand = new ArrayList<>();
+        this.pendingAttack = null;
+        this.pendingAttackDirection = null;
+        this.movePauseTurns = 0;
     }
 
     public int getHealth() { return health; }
     public int getBlock() { return block; }
-    public void addBlock(int block) { this.block += block; }
-    public void resetBlock() { this.block = 0; }
-
     public int getX() { return x; }
     public int getY() { return y; }
-    public void setPosition(int x, int y) { this.x = x; this.y = y; }
-
     public List<Card> getHand() { return hand; }
-    public void addCard(Card card) { this.hand.add(card); }
+    public DamageCard getPendingAttack() { return pendingAttack; }
+    public Direction getPendingAttackDirection() { return pendingAttackDirection; }
+    public int getMovePauseTurns() { return movePauseTurns; }
 
-    public void takeDamage(int amount) {
-        int damageAfterBlock = Math.max(0, amount - this.block);
-        this.block = Math.max(0, this.block - amount);
-        this.health -= damageAfterBlock;
+    public void queueAttack(DamageCard attack, Direction direction, int pauseTurns) {
+        this.pendingAttack = attack;
+        this.pendingAttackDirection = direction;
+        this.movePauseTurns = Math.max(0, pauseTurns);
+    }
+
+    public void clearPendingAttack() {
+        this.pendingAttack = null;
+        this.pendingAttackDirection = null;
+        this.movePauseTurns = 0;
+    }
+
+    public void decrementMovePauseTurns() {
+        if (this.movePauseTurns > 0) {
+            this.movePauseTurns--;
+        }
+    }
+
+    public void setPosition(int x, int y) {
+        this.x = x;
+        this.y = y;
     }
 
     public void heal(int amount) {
-        this.health += amount;
+        this.health += Math.max(0, amount);
+    }
+
+    public void addBlock(int amount) {
+        this.block += Math.max(0, amount);
+    }
+
+    public void takeDamage(int amount) {
+        int remaining = Math.max(0, amount);
+        if (this.block > 0) {
+            int absorbed = Math.min(this.block, remaining);
+            this.block -= absorbed;
+            remaining -= absorbed;
+        }
+        this.health = Math.max(0, this.health - remaining);
     }
 }

@@ -17,6 +17,7 @@ import java.util.TimerTask;
  */
 
 public class GameManager {
+    private static final int ENEMY_ATTACK_PAUSE_TURNS = 2;
     private static int playerTrapDamage = 3;
     private static int enemyTrapDamage = 3;
 
@@ -30,7 +31,7 @@ public class GameManager {
     public GameManager() {
         MapGenerator generator = new MapGenerator();
         this.map = generator.generateMap();
-        
+
         int startX = 25;
         int startY = 25;
         this.player = new Player(startX, startY);
@@ -40,6 +41,7 @@ public class GameManager {
 
         this.enemies = new ArrayList<>();
         spawnEnemies(3, startX, startY);
+        refreshEnemyIntents();
     }
 
     public static int getPlayerTrapDamage() { return playerTrapDamage; }
@@ -47,6 +49,10 @@ public class GameManager {
 
     public static int getEnemyTrapDamage() { return enemyTrapDamage; }
     public static void setEnemyTrapDamage(int damage) { enemyTrapDamage = Math.max(1, damage); }
+
+    public List<int[]> getLastAttackTargets() {
+        return lastAttackTargets;
+    }
 
     private void assignStartingCards(List<Card> hand) {
         hand.add(generateRandomMovementCard());
@@ -62,12 +68,12 @@ public class GameManager {
         while (created < count) {
             int ex = random.nextInt(MapGenerator.GRID_SIZE);
             int ey = random.nextInt(MapGenerator.GRID_SIZE);
-            
+
             if (Math.abs(ex - playerX) + Math.abs(ey - playerY) >= 4) {
                 Enemy enemy = new Enemy(15, ex, ey);
                 assignStartingCards(enemy.getHand());
                 enemies.add(enemy);
-                
+
                 map[ex][ey] = new Tile(ex, ey, TileType.LAND);
                 created++;
             }
@@ -85,16 +91,13 @@ public class GameManager {
             player.setPosition(newX, newY);
             evaluateTileEffects(player, newX, newY);
             map[newX][newY] = new Tile(newX, newY, TileType.LAND);
-            
+
             updateEnemyTurns();
             return true;
         }
         return false;
     }
 
-    /**
-     * Plays a single-target or multi-tile AOE damage card rotated in the chosen cardinal direction.
-     */
     public boolean playDamageCard(DamageCard card, Direction direction) {
         if (gameOver || card == null || direction == null) return false;
 
@@ -143,23 +146,107 @@ public class GameManager {
         }
     }
 
+    /**
+     * Returns all in-bounds map tiles currently telegraphed by an enemy's queued attack.
+     */
+    public List<int[]> getEnemyTargetedTiles(Enemy enemy) {
+        List<int[]> targets = new ArrayList<>();
+        if (enemy == null || enemy.getPendingAttack() == null || enemy.getPendingAttackDirection() == null) {
+            return targets;
+        }
+
+        for (int[] delta : enemy.getPendingAttack().getDeltasForDirection(enemy.getPendingAttackDirection())) {
+            int tx = enemy.getX() + delta[0];
+            int ty = enemy.getY() + delta[1];
+            if (tx >= 0 && tx < MapGenerator.GRID_SIZE && ty >= 0 && ty < MapGenerator.GRID_SIZE) {
+                targets.add(new int[]{tx, ty});
+            }
+        }
+        return targets;
+    }
+
+    private DamageCard pickAttackCardForEnemy(Enemy enemy) {
+        for (Card card : enemy.getHand()) {
+            if (card instanceof DamageCard dmgCard) {
+                return dmgCard;
+            }
+        }
+        return new DamageCard("Claw Strike", 3, 0, -1);
+    }
+
+    private Direction chooseAttackDirection(Enemy enemy, DamageCard attack) {
+        Direction[] dirs = Direction.values();
+        // Prefer a cardinal direction whose attack pattern covers the player's current tile
+        for (Direction dir : dirs) {
+            for (int[] delta : attack.getDeltasForDirection(dir)) {
+                if (enemy.getX() + delta[0] == player.getX() && enemy.getY() + delta[1] == player.getY()) {
+                    return dir;
+                }
+            }
+        }
+        return dirs[random.nextInt(dirs.length)];
+    }
+
+    private boolean isNearPlayer(Enemy enemy) {
+        int diffX = Math.abs(enemy.getX() - player.getX());
+        int diffY = Math.abs(enemy.getY() - player.getY());
+        return diffX <= 2 && diffY <= 2;
+    }
+
+    private void queueNewAttackIfNear(Enemy enemy) {
+        if (enemy.getPendingAttack() == null && isNearPlayer(enemy)) {
+            DamageCard attack = pickAttackCardForEnemy(enemy);
+            Direction dir = chooseAttackDirection(enemy, attack);
+            enemy.queueAttack(attack, dir, ENEMY_ATTACK_PAUSE_TURNS);
+        }
+    }
+
+    private void refreshEnemyIntents() {
+        for (Enemy enemy : enemies) {
+            if (enemy.getPendingAttack() == null) {
+                queueNewAttackIfNear(enemy);
+            }
+        }
+    }
+
     private void updateEnemyTurns() {
         if (gameOver) return;
 
         for (Enemy enemy : new ArrayList<>(enemies)) {
             if (!enemies.contains(enemy)) continue;
 
-            Tile targetTile = findClosestSpecialTile(enemy.getX(), enemy.getY());
+            if (enemy.getPendingAttack() != null) {
+                if (enemy.getMovePauseTurns() > 0) {
+                    // Hold position while telegraphing the queued attack so the player can dodge
+                    enemy.decrementMovePauseTurns();
+                } else {
+                    // Pause finished: execute queued attack, clear it, and queue another if still near
+                    executeEnemyTurn(enemy);
+                    enemy.clearPendingAttack();
+                    if (!gameOver && enemies.contains(enemy)) {
+                        queueNewAttackIfNear(enemy);
+                    }
+                }
+            } else {
+                queueNewAttackIfNear(enemy);
 
-            if (targetTile != null) {
-                int dx = Integer.compare(targetTile.getX(), enemy.getX());
-                int dy = Integer.compare(targetTile.getY(), enemy.getY());
-                moveEnemy(enemy, dx, dy);
-            }
+                if (enemy.getPendingAttack() == null && random.nextBoolean()) {
+                    Tile targetTile = findClosestSpecialTile(enemy.getX(), enemy.getY());
+                    if (targetTile != null) {
+                        int dx = Integer.compare(targetTile.getX(), enemy.getX());
+                        int dy = Integer.compare(targetTile.getY(), enemy.getY());
+                        moveEnemy(enemy, dx, dy);
+                    }
+                }
 
-            if (enemies.contains(enemy)) {
-                executeEnemyTurn(enemy);
+                if (!gameOver && enemies.contains(enemy) && enemy.getPendingAttack() == null && !isNearPlayer(enemy)) {
+                    enemy.addBlock(2);
+                }
             }
+        }
+
+        if (!gameOver) {
+            refreshEnemyIntents();
         }
     }
 
@@ -190,7 +277,7 @@ public class GameManager {
 
         if (newX >= 0 && newX < MapGenerator.GRID_SIZE && newY >= 0 && newY < MapGenerator.GRID_SIZE) {
             enemy.setPosition(newX, newY);
-            
+
             evaluateTileEffects(enemy, newX, newY);
             map[newX][newY] = new Tile(newX, newY, TileType.LAND);
 
@@ -234,18 +321,17 @@ public class GameManager {
     public void executeEnemyTurn(Enemy enemy) {
         if (gameOver) return;
 
-        for (Card card : enemy.getHand()) {
-            if (card instanceof DamageCard dmgCard) {
-                int diffX = Math.abs(enemy.getX() - player.getX());
-                int diffY = Math.abs(enemy.getY() - player.getY());
-                if (diffX <= 1 && diffY <= 1) {
-                    player.takeDamage(dmgCard.getValue());
-                    checkDefeatCondition();
-                    return;
-                }
+        DamageCard attack = enemy.getPendingAttack() != null
+            ? enemy.getPendingAttack()
+            : pickAttackCardForEnemy(enemy);
+
+        for (int[] tilePos : getEnemyTargetedTiles(enemy)) {
+            if (player.getX() == tilePos[0] && player.getY() == tilePos[1]) {
+                player.takeDamage(attack.getValue());
+                checkDefeatCondition();
+                return;
             }
         }
-        enemy.addBlock(2);
     }
 
     private void checkDefeatCondition() {
@@ -284,9 +370,6 @@ public class GameManager {
         };
     }
 
-    /**
-     * Generates single-target and multi-tile AOE damage cards with distinct shapes.
-     */
     private DamageCard generateRandomDamageCard() {
         int type = random.nextInt(5);
         return switch (type) {
@@ -332,5 +415,4 @@ public class GameManager {
     public Player getPlayer() { return player; }
     public List<Enemy> getEnemies() { return enemies; }
     public boolean isGameOver() { return gameOver; }
-    public List<int[]> getLastAttackTargets() {return lastAttackTargets;}
 }
