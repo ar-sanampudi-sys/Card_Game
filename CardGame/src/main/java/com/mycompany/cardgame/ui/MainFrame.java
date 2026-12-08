@@ -22,7 +22,8 @@ public class MainFrame extends JFrame {
     private GameManager gameManager;
     private MapPanel mapPanel;
     private HandPanel handPanel;
-    private JLabel statusLabel;
+    private StatusSidePanels.PlayerStatusPanel playerStatusPanel;
+    private StatusSidePanels.EnemyStatusPanel enemyStatusPanel;
     private boolean isBorderless = false;
     private boolean gameOverPromptShown = false;
 
@@ -35,8 +36,8 @@ public class MainFrame extends JFrame {
         mainContainer = new JPanel(cardLayout);
 
         MainMenuPanel mainMenuPanel = new MainMenuPanel(
-            this::startGame, 
-            this::setBorderlessWindowed, 
+            this::startGame,
+            this::setBorderlessWindowed,
             this::isBorderless
         );
         mainContainer.add(mainMenuPanel, "MENU");
@@ -65,17 +66,19 @@ public class MainFrame extends JFrame {
 
         JPanel gamePanel = new JPanel(new BorderLayout());
 
-        // Status Header
-        statusLabel = new JLabel("", SwingConstants.CENTER);
-        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 16));
-        updateStatus();
-        gamePanel.add(statusLabel, BorderLayout.NORTH);
+        // Left Side: Player Health Bar
+        playerStatusPanel = new StatusSidePanels.PlayerStatusPanel(gameManager);
+        gamePanel.add(playerStatusPanel, BorderLayout.WEST);
 
-        // Grid Map Panel
+        // Center: Grid Map Panel
         mapPanel = new MapPanel(gameManager);
         gamePanel.add(mapPanel, BorderLayout.CENTER);
 
-        // Hand Panel (with MapPanel reference for hover highlights)
+        // Right Side: Enemy Health Bars & Attack Info
+        enemyStatusPanel = new StatusSidePanels.EnemyStatusPanel(gameManager);
+        gamePanel.add(enemyStatusPanel, BorderLayout.EAST);
+
+        // Bottom: Card Hand Panel
         handPanel = new HandPanel(gameManager, mapPanel, this::refreshGameUI);
         gamePanel.add(handPanel, BorderLayout.SOUTH);
 
@@ -84,8 +87,18 @@ public class MainFrame extends JFrame {
     }
 
     private void refreshGameUI() {
-        updateStatus();
-        mapPanel.repaint();
+        if (playerStatusPanel != null) {
+            playerStatusPanel.refresh();
+        }
+        if (enemyStatusPanel != null) {
+            enemyStatusPanel.refresh();
+        }
+        if (gameManager != null && !gameManager.getLastAttackTargets().isEmpty()) {
+            mapPanel.showAttackEffect(gameManager.getLastAttackTargets());
+            gameManager.getLastAttackTargets().clear();
+        } else {
+            mapPanel.repaint();
+        }
         handPanel.refreshHandView();
 
         if (gameManager != null && gameManager.isGameOver() && !gameOverPromptShown) {
@@ -106,34 +119,6 @@ public class MainFrame extends JFrame {
                     JOptionPane.INFORMATION_MESSAGE
                 );
             }
-        }
-    }
-
-    private void updateStatus() {
-        if (gameManager != null && statusLabel != null) {
-            List<String> intents = new ArrayList<>();
-            for (Enemy enemy : gameManager.getEnemies()) {
-                if (enemy.getPendingAttack() != null) {
-                    intents.add(String.format(
-                        "%s (%d dmg, pause:%d)",
-                        enemy.getPendingAttack().getName(),
-                        enemy.getPendingAttack().getValue(),
-                        enemy.getMovePauseTurns()
-                    ));
-                }
-            }
-
-            String intentSummary = intents.isEmpty()
-                ? "None"
-                : String.join(", ", intents);
-
-            statusLabel.setText(String.format(
-                " Player Health: %d | Block: %d | Active Enemies: %d | Incoming Attacks: %s",
-                gameManager.getPlayer().getHealth(),
-                gameManager.getPlayer().getBlock(),
-                gameManager.getEnemies().size(),
-                intentSummary
-            ));
         }
     }
 

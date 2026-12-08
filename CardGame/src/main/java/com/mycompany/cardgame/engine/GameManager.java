@@ -18,6 +18,7 @@ import java.util.TimerTask;
 
 public class GameManager {
     private static final int ENEMY_ATTACK_PAUSE_TURNS = 2;
+    private static final int ENEMY_POST_ATTACK_MOVE_COOLDOWN = 1;
     private static int playerTrapDamage = 3;
     private static int enemyTrapDamage = 3;
 
@@ -32,15 +33,15 @@ public class GameManager {
         MapGenerator generator = new MapGenerator();
         this.map = generator.generateMap();
 
-        int startX = 25;
-        int startY = 25;
+        int startX = MapGenerator.GRID_SIZE / 2;
+        int startY = MapGenerator.GRID_SIZE / 2;
         this.player = new Player(startX, startY);
         this.map[startX][startY] = new Tile(startX, startY, TileType.LAND);
 
         assignStartingCards(this.player.getHand());
 
         this.enemies = new ArrayList<>();
-        spawnEnemies(3, startX, startY);
+        spawnEnemies(2, startX, startY);
         refreshEnemyIntents();
     }
 
@@ -55,7 +56,7 @@ public class GameManager {
     }
 
     private void assignStartingCards(List<Card> hand) {
-        hand.add(generateRandomMovementCard());
+        hand.add(new MovementCard("Forward Step", 0, -1));
         hand.add(generateRandomMovementCard());
         hand.add(generateRandomDamageCard());
         hand.add(generateRandomDamageCard());
@@ -69,7 +70,7 @@ public class GameManager {
             int ex = random.nextInt(MapGenerator.GRID_SIZE);
             int ey = random.nextInt(MapGenerator.GRID_SIZE);
 
-            if (Math.abs(ex - playerX) + Math.abs(ey - playerY) >= 4) {
+            if (Math.abs(ex - playerX) + Math.abs(ey - playerY) >= 3) {
                 Enemy enemy = new Enemy(15, ex, ey);
                 assignStartingCards(enemy.getHand());
                 enemies.add(enemy);
@@ -146,9 +147,6 @@ public class GameManager {
         }
     }
 
-    /**
-     * Returns all in-bounds map tiles currently telegraphed by an enemy's queued attack.
-     */
     public List<int[]> getEnemyTargetedTiles(Enemy enemy) {
         List<int[]> targets = new ArrayList<>();
         if (enemy == null || enemy.getPendingAttack() == null || enemy.getPendingAttackDirection() == null) {
@@ -176,7 +174,6 @@ public class GameManager {
 
     private Direction chooseAttackDirection(Enemy enemy, DamageCard attack) {
         Direction[] dirs = Direction.values();
-        // Prefer a cardinal direction whose attack pattern covers the player's current tile
         for (Direction dir : dirs) {
             for (int[] delta : attack.getDeltasForDirection(dir)) {
                 if (enemy.getX() + delta[0] == player.getX() && enemy.getY() + delta[1] == player.getY()) {
@@ -193,8 +190,31 @@ public class GameManager {
         return diffX <= 2 && diffY <= 2;
     }
 
+    private void performEnemyMoveStep(Enemy enemy) {
+        Tile targetTile = findClosestSpecialTile(enemy.getX(), enemy.getY());
+        if (targetTile != null) {
+            int dx = Integer.compare(targetTile.getX(), enemy.getX());
+            int dy = Integer.compare(targetTile.getY(), enemy.getY());
+            moveEnemy(enemy, dx, dy);
+        } else {
+            Direction[] dirs = Direction.values();
+            Direction dir = dirs[random.nextInt(dirs.length)];
+            int dx = switch (dir) {
+                case UP, DOWN -> 0;
+                case LEFT -> -1;
+                case RIGHT -> 1;
+            };
+            int dy = switch (dir) {
+                case LEFT, RIGHT -> 0;
+                case UP -> -1;
+                case DOWN -> 1;
+            };
+            moveEnemy(enemy, dx, dy);
+        }
+    }
+
     private void queueNewAttackIfNear(Enemy enemy) {
-        if (enemy.getPendingAttack() == null && isNearPlayer(enemy)) {
+        if (enemy.getAttackCooldownTurns() == 0 && enemy.getPendingAttack() == null && isNearPlayer(enemy)) {
             DamageCard attack = pickAttackCardForEnemy(enemy);
             Direction dir = chooseAttackDirection(enemy, attack);
             enemy.queueAttack(attack, dir, ENEMY_ATTACK_PAUSE_TURNS);
@@ -203,7 +223,7 @@ public class GameManager {
 
     private void refreshEnemyIntents() {
         for (Enemy enemy : enemies) {
-            if (enemy.getPendingAttack() == null) {
+            if (enemy.getAttackCooldownTurns() == 0 && enemy.getPendingAttack() == null) {
                 queueNewAttackIfNear(enemy);
             }
         }
@@ -220,27 +240,30 @@ public class GameManager {
                     // Hold position while telegraphing the queued attack so the player can dodge
                     enemy.decrementMovePauseTurns();
                 } else {
-                    // Pause finished: execute queued attack, clear it, and queue another if still near
+                    // Pause finished: execute queued attack, clear it, and enter 1-turn move cooldown
                     executeEnemyTurn(enemy);
                     enemy.clearPendingAttack();
-                    if (!gameOver && enemies.contains(enemy)) {
-                        queueNewAttackIfNear(enemy);
-                    }
+                    enemy.setAttackCooldownTurns(ENEMY_POST_ATTACK_MOVE_COOLDOWN);
+                }
+            } else if (enemy.getAttackCooldownTurns() > 0) {
+                // On cooldown after attacking: move instead of queuing a new attack
+                enemy.decrementAttackCooldownTurns();
+                performEnemyMoveStep(enemy);
+                if (!gameOver && enemies.contains(enemy) && enemy.getAttackCooldownTurns() == 0) {
+                    queueNewAttackIfNear(enemy);
                 }
             } else {
                 queueNewAttackIfNear(enemy);
 
                 if (enemy.getPendingAttack() == null && random.nextBoolean()) {
-                    Tile targetTile = findClosestSpecialTile(enemy.getX(), enemy.getY());
-                    if (targetTile != null) {
-                        int dx = Integer.compare(targetTile.getX(), enemy.getX());
-                        int dy = Integer.compare(targetTile.getY(), enemy.getY());
-                        moveEnemy(enemy, dx, dy);
-                    }
+                    performEnemyMoveStep(enemy);
                 }
 
-                if (!gameOver && enemies.contains(enemy) && enemy.getPendingAttack() == null && !isNearPlayer(enemy)) {
-                    enemy.addBlock(2);
+                if (!gameOver && enemies.contains(enemy)
+                        && enemy.getPendingAttack() == null
+                        && enemy.getAttackCooldownTurns() == 0
+                        && !isNearPlayer(enemy)) {
+                    enemy.addBlock(0);
                 }
             }
         }
@@ -325,7 +348,12 @@ public class GameManager {
             ? enemy.getPendingAttack()
             : pickAttackCardForEnemy(enemy);
 
-        for (int[] tilePos : getEnemyTargetedTiles(enemy)) {
+        List<int[]> targetedTiles = getEnemyTargetedTiles(enemy);
+        if (!targetedTiles.isEmpty()) {
+            this.lastAttackTargets = targetedTiles;
+        }
+
+        for (int[] tilePos : targetedTiles) {
             if (player.getX() == tilePos[0] && player.getY() == tilePos[1]) {
                 player.takeDamage(attack.getValue());
                 checkDefeatCondition();
@@ -360,12 +388,11 @@ public class GameManager {
     }
 
     private MovementCard generateRandomMovementCard() {
-        int type = random.nextInt(5);
+        int type = random.nextInt(4);
         return switch (type) {
             case 0 -> new MovementCard("Straight Dash", 0, -2);
             case 1 -> new MovementCard("Diagonal Leap", 1, -1);
             case 2 -> new MovementCard("Knight Step",   1, -2);
-            case 3 -> new MovementCard("Sidestep",      1,  0);
             default-> new MovementCard("Forward Step",  0, -1);
         };
     }

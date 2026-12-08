@@ -20,6 +20,7 @@ public class Enemy {
     private DamageCard pendingAttack;
     private Direction pendingAttackDirection;
     private int movePauseTurns;
+    private int attackCooldownTurns;
 
     public Enemy(int health, int x, int y) {
         this.health = health;
@@ -30,6 +31,7 @@ public class Enemy {
         this.pendingAttack = null;
         this.pendingAttackDirection = null;
         this.movePauseTurns = 0;
+        this.attackCooldownTurns = 0;
     }
 
     public int getHealth() { return health; }
@@ -40,6 +42,7 @@ public class Enemy {
     public DamageCard getPendingAttack() { return pendingAttack; }
     public Direction getPendingAttackDirection() { return pendingAttackDirection; }
     public int getMovePauseTurns() { return movePauseTurns; }
+    public int getAttackCooldownTurns() { return attackCooldownTurns; }
 
     public void queueAttack(DamageCard attack, Direction direction, int pauseTurns) {
         this.pendingAttack = attack;
@@ -56,6 +59,16 @@ public class Enemy {
     public void decrementMovePauseTurns() {
         if (this.movePauseTurns > 0) {
             this.movePauseTurns--;
+        }
+    }
+
+    public void setAttackCooldownTurns(int turns) {
+        this.attackCooldownTurns = Math.max(0, turns);
+    }
+
+    public void decrementAttackCooldownTurns() {
+        if (this.attackCooldownTurns > 0) {
+            this.attackCooldownTurns--;
         }
     }
 
