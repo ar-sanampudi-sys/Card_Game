@@ -13,7 +13,7 @@ import java.util.Random;
  * @author unnud
  */
 public class MapGenerator {
-    public static final int GRID_SIZE = 50;
+    public static final int GRID_SIZE = 20;
     private final Tile[][] grid = new Tile[GRID_SIZE][GRID_SIZE];
     private final Random random = new Random();
 

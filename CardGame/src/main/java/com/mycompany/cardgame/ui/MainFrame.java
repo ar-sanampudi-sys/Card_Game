@@ -8,10 +8,13 @@ package com.mycompany.cardgame.ui;
  *
  * @author unnud
  */
-import com.mycompany.cardgame.engine.GameManager;
+import com.mycompany.cardgame.engine.*;
+import com.mycompany.cardgame.model.*;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainFrame extends JFrame {
     private final CardLayout cardLayout;
@@ -19,7 +22,8 @@ public class MainFrame extends JFrame {
     private GameManager gameManager;
     private MapPanel mapPanel;
     private HandPanel handPanel;
-    private JLabel statusLabel;
+    private StatusSidePanels.PlayerStatusPanel playerStatusPanel;
+    private StatusSidePanels.EnemyStatusPanel enemyStatusPanel;
     private boolean isBorderless = false;
     private boolean gameOverPromptShown = false;
 
@@ -32,8 +36,8 @@ public class MainFrame extends JFrame {
         mainContainer = new JPanel(cardLayout);
 
         MainMenuPanel mainMenuPanel = new MainMenuPanel(
-            this::startGame, 
-            this::setBorderlessWindowed, 
+            this::startGame,
+            this::setBorderlessWindowed,
             this::isBorderless
         );
         mainContainer.add(mainMenuPanel, "MENU");
@@ -46,7 +50,6 @@ public class MainFrame extends JFrame {
         if (this.isBorderless == borderless) return;
 
         this.isBorderless = borderless;
-
         this.dispose();
         this.setUndecorated(borderless);
         this.setExtendedState(JFrame.MAXIMIZED_BOTH);
@@ -63,18 +66,20 @@ public class MainFrame extends JFrame {
 
         JPanel gamePanel = new JPanel(new BorderLayout());
 
-        // Status Bar
-        statusLabel = new JLabel("", SwingConstants.CENTER);
-        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 16));
-        updateStatus();
-        gamePanel.add(statusLabel, BorderLayout.NORTH);
+        // Left Side: Player Health Bar
+        playerStatusPanel = new StatusSidePanels.PlayerStatusPanel(gameManager);
+        gamePanel.add(playerStatusPanel, BorderLayout.WEST);
 
-        // Map Display
+        // Center: Grid Map Panel
         mapPanel = new MapPanel(gameManager);
         gamePanel.add(mapPanel, BorderLayout.CENTER);
 
-        // Bottom Hand Display
-        handPanel = new HandPanel(gameManager, this::refreshGameUI);
+        // Right Side: Enemy Health Bars & Attack Info
+        enemyStatusPanel = new StatusSidePanels.EnemyStatusPanel(gameManager);
+        gamePanel.add(enemyStatusPanel, BorderLayout.EAST);
+
+        // Bottom: Card Hand Panel
+        handPanel = new HandPanel(gameManager, mapPanel, this::refreshGameUI);
         gamePanel.add(handPanel, BorderLayout.SOUTH);
 
         mainContainer.add(gamePanel, "GAME");
@@ -82,11 +87,20 @@ public class MainFrame extends JFrame {
     }
 
     private void refreshGameUI() {
-        updateStatus();
-        mapPanel.repaint();
+        if (playerStatusPanel != null) {
+            playerStatusPanel.refresh();
+        }
+        if (enemyStatusPanel != null) {
+            enemyStatusPanel.refresh();
+        }
+        if (gameManager != null && !gameManager.getLastAttackTargets().isEmpty()) {
+            mapPanel.showAttackEffect(gameManager.getLastAttackTargets());
+            gameManager.getLastAttackTargets().clear();
+        } else {
+            mapPanel.repaint();
+        }
         handPanel.refreshHandView();
 
-        // Check for Game Over conditions and pop open prompt dialogs
         if (gameManager != null && gameManager.isGameOver() && !gameOverPromptShown) {
             gameOverPromptShown = true;
 
@@ -105,17 +119,6 @@ public class MainFrame extends JFrame {
                     JOptionPane.INFORMATION_MESSAGE
                 );
             }
-        }
-    }
-
-    private void updateStatus() {
-        if (gameManager != null && statusLabel != null) {
-            statusLabel.setText(String.format(
-                " Player Health: %d | Block: %d | Active Enemies: %d",
-                gameManager.getPlayer().getHealth(),
-                gameManager.getPlayer().getBlock(),
-                gameManager.getEnemies().size()
-            ));
         }
     }
 
