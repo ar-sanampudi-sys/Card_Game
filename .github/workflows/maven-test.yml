@@ -10,6 +10,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: CardGame
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,6 +24,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: 'maven'
+          cache-dependency-path: CardGame/pom.xml
 
       - name: Run JUnit tests with Maven
         run: mvn -B test
@@ -29,5 +34,5 @@ jobs:
         if: always()
         with:
           name: JUnit Test Results
-          path: target/surefire-reports/*.xml
+          path: CardGame/target/surefire-reports/*.xml
           reporter: java-junit
