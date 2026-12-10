@@ -12,6 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Enemy {
+    private static final int DEFAULT_MAX_BLOCK = 10;
+
+    private final int maxHealth;
+    private final int maxBlock;
     private int health;
     private int block;
     private int x;
@@ -23,7 +27,9 @@ public class Enemy {
     private int attackCooldownTurns;
 
     public Enemy(int health, int x, int y) {
-        this.health = health;
+        this.maxHealth = Math.max(1, health);
+        this.maxBlock = DEFAULT_MAX_BLOCK;
+        this.health = this.maxHealth;
         this.block = 0;
         this.x = x;
         this.y = y;
@@ -34,6 +40,8 @@ public class Enemy {
         this.attackCooldownTurns = 0;
     }
 
+    public int getMaxHealth() { return maxHealth; }
+    public int getMaxBlock() { return maxBlock; }
     public int getHealth() { return health; }
     public int getBlock() { return block; }
     public int getX() { return x; }
@@ -78,11 +86,13 @@ public class Enemy {
     }
 
     public void heal(int amount) {
-        this.health += Math.max(0, amount);
+        if (amount <= 0) return;
+        this.health = Math.min(this.maxHealth, this.health + amount);
     }
 
     public void addBlock(int amount) {
-        this.block += Math.max(0, amount);
+        if (amount <= 0) return;
+        this.block = Math.min(this.maxBlock, this.block + amount);
     }
 
     public void takeDamage(int amount) {
@@ -93,5 +103,9 @@ public class Enemy {
             remaining -= absorbed;
         }
         this.health = Math.max(0, this.health - remaining);
+    }
+    
+    public void clearBlock() {
+        this.block = 0;
     }
 }

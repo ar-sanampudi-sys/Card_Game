@@ -8,6 +8,9 @@ package com.mycompany.cardgame.model;
  *
  * @author unnud
  */
+
+import com.mycompany.cardgame.engine.GameManager;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,7 +22,7 @@ public class Player {
     private final List<Card> hand;
 
     public Player(int startX, int startY) {
-        this.health = 20;
+        this.health = GameManager.getPlayerMaxHealth();
         this.block = 0;
         this.x = startX;
         this.y = startY;

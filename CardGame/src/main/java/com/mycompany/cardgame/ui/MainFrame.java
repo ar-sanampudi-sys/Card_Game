@@ -72,6 +72,7 @@ public class MainFrame extends JFrame {
 
         // Center: Grid Map Panel
         mapPanel = new MapPanel(gameManager);
+        mapPanel.setOnTileHover(playerStatusPanel::setHoveredTile);
         gamePanel.add(mapPanel, BorderLayout.CENTER);
 
         // Right Side: Enemy Health Bars & Attack Info
@@ -80,6 +81,7 @@ public class MainFrame extends JFrame {
 
         // Bottom: Card Hand Panel
         handPanel = new HandPanel(gameManager, mapPanel, this::refreshGameUI);
+        gameManager.setOnTreasureCardOffer(handPanel::offerTreasureExchange);
         gamePanel.add(handPanel, BorderLayout.SOUTH);
 
         mainContainer.add(gamePanel, "GAME");

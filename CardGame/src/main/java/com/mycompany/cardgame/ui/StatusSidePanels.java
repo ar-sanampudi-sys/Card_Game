@@ -10,28 +10,32 @@ package com.mycompany.cardgame.ui;
  */
 
 import com.mycompany.cardgame.engine.GameManager;
-import com.mycompany.cardgame.model.Enemy;
-import com.mycompany.cardgame.model.Player;
+import com.mycompany.cardgame.model.*;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
 import java.awt.*;
 import java.util.List;
 
 public class StatusSidePanels {
 
     /**
-     * Left-side panel displaying the player's health bar and block stat.
+     * Left-side panel displaying the player's health bar, block stat, and hovered tile info.
      */
     public static class PlayerStatusPanel extends JPanel {
         private final GameManager gameManager;
         private final JProgressBar hpBar;
         private final JLabel blockLabel;
+        private final JPanel tileSwatchPanel;
+        private final JLabel tileColorLabel;
+        private final JLabel tileNameLabel;
+        private final JTextArea tileDescArea;
 
         public PlayerStatusPanel(GameManager gameManager) {
             this.gameManager = gameManager;
             this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-            this.setPreferredSize(new Dimension(210, 0));
+            this.setPreferredSize(new Dimension(225, 0));
             this.setBackground(new Color(26, 28, 34));
             this.setBorder(new EmptyBorder(16, 14, 16, 14));
 
@@ -51,7 +55,7 @@ public class StatusSidePanels {
 
             hpBar = new JProgressBar(0, 20);
             hpBar.setStringPainted(true);
-            hpBar.setPreferredSize(new Dimension(180, 24));
+            hpBar.setPreferredSize(new Dimension(190, 24));
             hpBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
             hpBar.setAlignmentX(Component.LEFT_ALIGNMENT);
             hpBar.setBackground(new Color(55, 55, 62));
@@ -64,8 +68,106 @@ public class StatusSidePanels {
             blockLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
             blockLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
             this.add(blockLabel);
+            this.add(Box.createVerticalStrut(20));
+
+            JPanel swatchRow = new JPanel();
+            swatchRow.setLayout(new BoxLayout(swatchRow, BoxLayout.X_AXIS));
+            swatchRow.setBackground(new Color(35, 38, 46));
+            swatchRow.setBorder(new EmptyBorder(8, 8, 8, 8));
+            swatchRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            swatchRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+
+            tileSwatchPanel = new JPanel();
+            tileSwatchPanel.setPreferredSize(new Dimension(18, 18));
+            tileSwatchPanel.setMinimumSize(new Dimension(18, 18));
+            tileSwatchPanel.setMaximumSize(new Dimension(18, 18));
+            tileSwatchPanel.setBackground(new Color(40, 40, 40));
+            tileSwatchPanel.setBorder(new LineBorder(Color.GRAY, 1));
+            swatchRow.add(tileSwatchPanel);
+            swatchRow.add(Box.createHorizontalStrut(8));
+
+            tileColorLabel = new JLabel("Color: None");
+            tileColorLabel.setForeground(Color.LIGHT_GRAY);
+            tileColorLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            swatchRow.add(tileColorLabel);
+
+            this.add(swatchRow);
+            this.add(Box.createVerticalStrut(8));
+
+            tileNameLabel = new JLabel("Tile: Hover over the map");
+            tileNameLabel.setForeground(Color.WHITE);
+            tileNameLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+            tileNameLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            this.add(tileNameLabel);
+            this.add(Box.createVerticalStrut(4));
+
+            tileDescArea = new JTextArea("Move your cursor over any tile to inspect its color, name, and effect.");
+            tileDescArea.setWrapStyleWord(true);
+            tileDescArea.setLineWrap(true);
+            tileDescArea.setEditable(false);
+            tileDescArea.setFocusable(false);
+            tileDescArea.setBackground(new Color(26, 28, 34));
+            tileDescArea.setForeground(new Color(195, 200, 210));
+            tileDescArea.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            tileDescArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+            tileDescArea.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+            this.add(tileDescArea);
 
             refresh();
+        }
+
+        public void setHoveredTile(Tile tile) {
+            if (tile == null || tile.getType() == TileType.LAND) {
+                showObjectiveDefault();
+                return;
+            }
+
+            TileType type = tile.getType();
+            switch (type) {
+                case TREASURE -> {
+                    Color c = new Color(218, 165, 32);
+                    tileSwatchPanel.setBackground(c);
+                    tileColorLabel.setText("Color: Gold");
+                    tileNameLabel.setText("Tile: Treasure Tile");
+                    tileDescArea.setText("Restores health when stepped on (up to maximum HP).");
+                }
+                case TRAP -> {
+                    Color c = new Color(178, 34, 34);
+                    tileSwatchPanel.setBackground(c);
+                    tileColorLabel.setText("Color: Crimson Red");
+                    tileNameLabel.setText("Tile: Trap Tile");
+                    tileDescArea.setText("Deals trap damage when stepped on. Watch enemy movement toward traps too.");
+                }
+                case EXIT -> {
+                    Color c = new Color(0, 180, 70);
+                    tileSwatchPanel.setBackground(c);
+                    tileColorLabel.setText("Color: Green");
+                    tileNameLabel.setText("Tile: Exit Tile");
+                    tileDescArea.setText("Reach this tile after defeating all enemies to win the run.");
+                }
+                default -> showObjectiveDefault();
+            }
+            revalidate();
+            repaint();
+        }
+
+        private void showObjectiveDefault() {
+            tileSwatchPanel.setBackground(new Color(40, 40, 40));
+            tileColorLabel.setText("Color: None");
+
+            int remainingEnemies = (gameManager != null) ? gameManager.getEnemies().size() : 0;
+            if (remainingEnemies > 0) {
+                tileNameLabel.setText("Objective: Defeat Enemies");
+                tileDescArea.setText(String.format(
+                    "Defeat all remaining enemies (%d left), then reach the green Exit tile to win.",
+                    remainingEnemies
+                ));
+            } else {
+                tileNameLabel.setText("Objective: Reach Exit");
+                tileDescArea.setText("All enemies are defeated! Head to the green Exit tile to trigger victory.");
+            }
+            revalidate();
+            repaint();
         }
         
         public void refresh() {
@@ -73,7 +175,7 @@ public class StatusSidePanels {
 
             Player player = gameManager.getPlayer();
             int currentHp = Math.max(0, player.getHealth());
-            int maxHp = Math.max(20, currentHp);
+            int maxHp = Math.max(GameManager.getPlayerMaxHealth(), currentHp);
 
             hpBar.setMaximum(maxHp);
             hpBar.setValue(currentHp);
@@ -88,6 +190,7 @@ public class StatusSidePanels {
             }
 
             blockLabel.setText("Block: " + player.getBlock());
+            showObjectiveDefault();
             revalidate();
             repaint();
         }
@@ -127,9 +230,9 @@ public class StatusSidePanels {
             if (gameManager != null) {
                 List<Enemy> enemies = gameManager.getEnemies();
                 if (enemies.isEmpty()) {
-                    JLabel clearedLabel = new JLabel("All enemies defeated");
-                    clearedLabel.setForeground(Color.LIGHT_GRAY);
-                    clearedLabel.setFont(new Font("SansSerif", Font.ITALIC, 13));
+                    JLabel clearedLabel = new JLabel("No Enemies Remaining");
+                    clearedLabel.setForeground(new Color(120, 220, 140));
+                    clearedLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
                     clearedLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
                     listContainer.add(clearedLabel);
                 } else {
@@ -164,7 +267,7 @@ public class StatusSidePanels {
             card.add(Box.createVerticalStrut(6));
 
             int hp = Math.max(0, enemy.getHealth());
-            int maxHp = Math.max(15, hp);
+            int maxHp = Math.max(1, enemy.getMaxHealth());
 
             JProgressBar bar = new JProgressBar(0, maxHp);
             bar.setValue(hp);

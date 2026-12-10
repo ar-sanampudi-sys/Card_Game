@@ -7,10 +7,12 @@ package com.mycompany.cardgame.engine;
 import com.mycompany.cardgame.model.*;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.function.Consumer;
 /**
  *
  * @author unnud
@@ -19,14 +21,28 @@ import java.util.TimerTask;
 public class GameManager {
     private static final int ENEMY_ATTACK_PAUSE_TURNS = 2;
     private static final int ENEMY_POST_ATTACK_MOVE_COOLDOWN = 1;
+    private static final int CARDS_DRAWN_PER_TURN = 3;
+
+    private static int enemySpawnCount = 2;
+    private static int playerMaxHealth = 20;
+    private static int enemyMaxHealth = 15;
+    private static int playerDamageBonus = 0;
+    private static int enemyDamageBonus = 0;
     private static int playerTrapDamage = 3;
     private static int enemyTrapDamage = 3;
 
     private final Tile[][] map;
     private final Player player;
     private final List<Enemy> enemies;
+    private final List<Card> drawPile = new ArrayList<>();
+    private final List<Card> discardPile = new ArrayList<>();
     private final Random random = new Random();
+
+    private Consumer<Card> onTreasureCardOffer;
     private boolean gameOver = false;
+    private boolean turnActionUsed = false;
+    private int exitX;
+    private int exitY;
     private List<int[]> lastAttackTargets = new ArrayList<>();
 
     public GameManager() {
@@ -38,40 +54,140 @@ public class GameManager {
         this.player = new Player(startX, startY);
         this.map[startX][startY] = new Tile(startX, startY, TileType.LAND);
 
-        assignStartingCards(this.player.getHand());
+        initializeDeck();
+        drawCardsForTurn(CARDS_DRAWN_PER_TURN);
 
         this.enemies = new ArrayList<>();
-        spawnEnemies(2, startX, startY);
+        spawnEnemies(enemySpawnCount, startX, startY);
+        placeExitTile(startX, startY);
         refreshEnemyIntents();
     }
 
+    public static int getEnemySpawnCount() { return enemySpawnCount; }
+    public static void setEnemySpawnCount(int count) { enemySpawnCount = Math.max(0, count); }
+
+    public static int getPlayerMaxHealth() { return playerMaxHealth; }
+    public static void setPlayerMaxHealth(int maxHp) { playerMaxHealth = Math.max(1, maxHp); }
+
+    public static int getEnemyMaxHealth() { return enemyMaxHealth; }
+    public static void setEnemyMaxHealth(int maxHp) { enemyMaxHealth = Math.max(1, maxHp); }
+
+    public static int getPlayerDamageBonus() { return playerDamageBonus; }
+    public static void setPlayerDamageBonus(int bonus) { playerDamageBonus = bonus; }
+
+    public static int getEnemyDamageBonus() { return enemyDamageBonus; }
+    public static void setEnemyDamageBonus(int bonus) { enemyDamageBonus = bonus; }
+
     public static int getPlayerTrapDamage() { return playerTrapDamage; }
-    public static void setPlayerTrapDamage(int damage) { playerTrapDamage = Math.max(1, damage); }
+    public static void setPlayerTrapDamage(int damage) { playerTrapDamage = Math.max(0, damage); }
 
     public static int getEnemyTrapDamage() { return enemyTrapDamage; }
-    public static void setEnemyTrapDamage(int damage) { enemyTrapDamage = Math.max(1, damage); }
+    public static void setEnemyTrapDamage(int damage) { enemyTrapDamage = Math.max(0, damage); }
+
+    public void setOnTreasureCardOffer(Consumer<Card> onTreasureCardOffer) {
+        this.onTreasureCardOffer = onTreasureCardOffer;
+    }
 
     public List<int[]> getLastAttackTargets() {
         return lastAttackTargets;
     }
 
-    private void assignStartingCards(List<Card> hand) {
-        hand.add(new MovementCard("Forward Step", 0, -1));
-        hand.add(generateRandomMovementCard());
-        hand.add(generateRandomDamageCard());
-        hand.add(generateRandomDamageCard());
-        hand.add(generateRandomBlockCard());
-        hand.add(generateRandomBlockCard());
+    public int getExitX() { return exitX; }
+    public int getExitY() { return exitY; }
+    public int getDrawPileCount() { return drawPile.size(); }
+    public int getDiscardPileCount() { return discardPile.size(); }
+
+    private void initializeDeck() {
+        drawPile.clear();
+        discardPile.clear();
+        player.getHand().clear();
+
+        drawPile.add(new MovementCard("Forward Step", 0, -1));
+        drawPile.add(generateRandomMovementCard());
+
+        drawPile.add(generateRandomDamageCard());
+        drawPile.add(generateRandomDamageCard());
+
+        drawPile.add(generateRandomBlockCard());
+        drawPile.add(generateRandomBlockCard());
+
+        Collections.shuffle(drawPile, random);
+    }
+
+    public List<Card> getAllDeckCards() {
+        List<Card> all = new ArrayList<>(drawPile.size() + player.getHand().size() + discardPile.size());
+        all.addAll(player.getHand());
+        all.addAll(drawPile);
+        all.addAll(discardPile);
+        return all;
+    }
+
+    public boolean exchangeDeckCard(Card cardToRemove, Card offeredCard) {
+        if (cardToRemove == null || offeredCard == null) return false;
+
+        if (player.getHand().remove(cardToRemove)) {
+            player.getHand().add(offeredCard);
+            return true;
+        }
+        if (drawPile.remove(cardToRemove)) {
+            drawPile.add(offeredCard);
+            Collections.shuffle(drawPile, random);
+            return true;
+        }
+        if (discardPile.remove(cardToRemove)) {
+            discardPile.add(offeredCard);
+            return true;
+        }
+        return false;
+    }
+
+    private void drawCardsForTurn(int count) {
+        player.getHand().clear();
+        for (int i = 0; i < count; i++) {
+            if (drawPile.isEmpty()) {
+                if (discardPile.isEmpty()) {
+                    break;
+                }
+                drawPile.addAll(discardPile);
+                discardPile.clear();
+                Collections.shuffle(drawPile, random);
+            }
+            if (!drawPile.isEmpty()) {
+                player.getHand().add(drawPile.remove(0));
+            }
+        }
+        turnActionUsed = false;
+    }
+
+    private void finishPlayerCardPlay(Card playedCard) {
+        if (playedCard != null) {
+            player.getHand().remove(playedCard);
+            discardPile.add(playedCard);
+        }
+        discardPile.addAll(player.getHand());
+        player.getHand().clear();
+        turnActionUsed = true;
+
+        if (!gameOver) {
+            updateEnemyTurns();
+        }
+        if (!gameOver) {
+            drawCardsForTurn(CARDS_DRAWN_PER_TURN);
+        }
     }
 
     private void spawnEnemies(int count, int playerX, int playerY) {
+        int maxAttempts = MapGenerator.GRID_SIZE * MapGenerator.GRID_SIZE * 4;
+        int attempts = 0;
         int created = 0;
-        while (created < count) {
+
+        while (created < count && attempts < maxAttempts) {
+            attempts++;
             int ex = random.nextInt(MapGenerator.GRID_SIZE);
             int ey = random.nextInt(MapGenerator.GRID_SIZE);
 
             if (Math.abs(ex - playerX) + Math.abs(ey - playerY) >= 3) {
-                Enemy enemy = new Enemy(15, ex, ey);
+                Enemy enemy = new Enemy(enemyMaxHealth, ex, ey);
                 assignStartingCards(enemy.getHand());
                 enemies.add(enemy);
 
@@ -81,8 +197,32 @@ public class GameManager {
         }
     }
 
+    private void assignStartingCards(List<Card> hand) {
+        hand.add(generateRandomDamageCard());
+        hand.add(generateRandomBlockCard());
+    }
+
+    private void placeExitTile(int playerStartX, int playerStartY) {
+        while (true) {
+            int x = random.nextInt(MapGenerator.GRID_SIZE);
+            int y = random.nextInt(MapGenerator.GRID_SIZE);
+
+            boolean isStart = (x == playerStartX && y == playerStartY);
+            boolean hasEnemy = enemies.stream().anyMatch(e -> e.getX() == x && e.getY() == y);
+            int distFromStart = Math.abs(x - playerStartX) + Math.abs(y - playerStartY);
+
+            if (!isStart && !hasEnemy && distFromStart >= 5) {
+                this.exitX = x;
+                this.exitY = y;
+                this.map[x][y] = new Tile(x, y, TileType.EXIT);
+                return;
+            }
+        }
+    }
+
     public boolean playMovementCard(MovementCard card, Direction direction) {
-        if (gameOver || card == null || direction == null) return false;
+        if (gameOver || turnActionUsed || card == null || direction == null) return false;
+        if (!player.getHand().contains(card)) return false;
 
         int[] delta = card.getDeltaForDirection(direction);
         int newX = player.getX() + delta[0];
@@ -91,16 +231,20 @@ public class GameManager {
         if (newX >= 0 && newX < MapGenerator.GRID_SIZE && newY >= 0 && newY < MapGenerator.GRID_SIZE) {
             player.setPosition(newX, newY);
             evaluateTileEffects(player, newX, newY);
-            map[newX][newY] = new Tile(newX, newY, TileType.LAND);
+            if (map[newX][newY].getType() != TileType.EXIT) {
+                map[newX][newY] = new Tile(newX, newY, TileType.LAND);
+            }
 
-            updateEnemyTurns();
+            checkVictoryCondition();
+            finishPlayerCardPlay(card);
             return true;
         }
         return false;
     }
 
     public boolean playDamageCard(DamageCard card, Direction direction) {
-        if (gameOver || card == null || direction == null) return false;
+        if (gameOver || turnActionUsed || card == null || direction == null) return false;
+        if (!player.getHand().contains(card)) return false;
 
         List<int[]> deltas = card.getDeltasForDirection(direction);
         List<int[]> validTargets = new ArrayList<>();
@@ -118,12 +262,13 @@ public class GameManager {
         }
 
         this.lastAttackTargets = validTargets;
+        int totalDamage = Math.max(0, card.getValue() + playerDamageBonus);
 
         List<Enemy> defeatedEnemies = new ArrayList<>();
         for (int[] target : validTargets) {
             for (Enemy enemy : enemies) {
                 if (enemy.getX() == target[0] && enemy.getY() == target[1] && !defeatedEnemies.contains(enemy)) {
-                    enemy.takeDamage(card.getValue());
+                    enemy.takeDamage(totalDamage);
                     if (enemy.getHealth() <= 0) {
                         defeatedEnemies.add(enemy);
                     }
@@ -136,15 +281,16 @@ public class GameManager {
             checkVictoryCondition();
         }
 
-        updateEnemyTurns();
+        finishPlayerCardPlay(card);
         return true;
     }
 
     public void playBlockCard(BlockCard card) {
-        if (!gameOver) {
-            player.addBlock(card.getValue());
-            updateEnemyTurns();
-        }
+        if (gameOver || turnActionUsed || card == null) return;
+        if (!player.getHand().contains(card)) return;
+
+        player.addBlock(card.getValue());
+        finishPlayerCardPlay(card);
     }
 
     public List<int[]> getEnemyTargetedTiles(Enemy enemy) {
@@ -235,18 +381,17 @@ public class GameManager {
         for (Enemy enemy : new ArrayList<>(enemies)) {
             if (!enemies.contains(enemy)) continue;
 
+            enemy.clearBlock();
+
             if (enemy.getPendingAttack() != null) {
                 if (enemy.getMovePauseTurns() > 0) {
-                    // Hold position while telegraphing the queued attack so the player can dodge
                     enemy.decrementMovePauseTurns();
                 } else {
-                    // Pause finished: execute queued attack, clear it, and enter 1-turn move cooldown
                     executeEnemyTurn(enemy);
                     enemy.clearPendingAttack();
                     enemy.setAttackCooldownTurns(ENEMY_POST_ATTACK_MOVE_COOLDOWN);
                 }
             } else if (enemy.getAttackCooldownTurns() > 0) {
-                // On cooldown after attacking: move instead of queuing a new attack
                 enemy.decrementAttackCooldownTurns();
                 performEnemyMoveStep(enemy);
                 if (!gameOver && enemies.contains(enemy) && enemy.getAttackCooldownTurns() == 0) {
@@ -263,7 +408,7 @@ public class GameManager {
                         && enemy.getPendingAttack() == null
                         && enemy.getAttackCooldownTurns() == 0
                         && !isNearPlayer(enemy)) {
-                    enemy.addBlock(0);
+                    enemy.addBlock(2);
                 }
             }
         }
@@ -302,7 +447,9 @@ public class GameManager {
             enemy.setPosition(newX, newY);
 
             evaluateTileEffects(enemy, newX, newY);
-            map[newX][newY] = new Tile(newX, newY, TileType.LAND);
+            if (map[newX][newY].getType() != TileType.EXIT) {
+                map[newX][newY] = new Tile(newX, newY, TileType.LAND);
+            }
 
             if (enemies.contains(enemy)) {
                 checkCombatTriggers();
@@ -316,7 +463,10 @@ public class GameManager {
             player.takeDamage(playerTrapDamage);
             checkDefeatCondition();
         } else if (tile.getType() == TileType.TREASURE) {
-            player.setHealth(Math.min(20, player.getHealth() + 3));
+            player.setHealth(Math.min(playerMaxHealth, player.getHealth() + 3));
+            if (!gameOver && onTreasureCardOffer != null) {
+                onTreasureCardOffer.accept(generateRandomCardAcrossAllTypes());
+            }
         }
     }
 
@@ -326,7 +476,6 @@ public class GameManager {
             enemy.takeDamage(enemyTrapDamage);
             if (enemy.getHealth() <= 0) {
                 enemies.remove(enemy);
-                checkVictoryCondition();
             }
         } else if (tile.getType() == TileType.TREASURE) {
             enemy.heal(3);
@@ -348,6 +497,8 @@ public class GameManager {
             ? enemy.getPendingAttack()
             : pickAttackCardForEnemy(enemy);
 
+        int totalEnemyDamage = Math.max(0, attack.getValue() + enemyDamageBonus);
+
         List<int[]> targetedTiles = getEnemyTargetedTiles(enemy);
         if (!targetedTiles.isEmpty()) {
             this.lastAttackTargets = targetedTiles;
@@ -355,7 +506,7 @@ public class GameManager {
 
         for (int[] tilePos : targetedTiles) {
             if (player.getX() == tilePos[0] && player.getY() == tilePos[1]) {
-                player.takeDamage(attack.getValue());
+                player.takeDamage(totalEnemyDamage);
                 checkDefeatCondition();
                 return;
             }
@@ -371,9 +522,10 @@ public class GameManager {
     }
 
     private void checkVictoryCondition() {
-        if (enemies.isEmpty() && !gameOver) {
+        if (enemies.isEmpty() && !gameOver
+                && player.getX() == exitX && player.getY() == exitY) {
             gameOver = true;
-            System.out.println("VICTORY! All enemies defeated.");
+            System.out.println("VICTORY! All enemies defeated and exit reached.");
             scheduleProgramExit();
         }
     }
@@ -385,6 +537,14 @@ public class GameManager {
                 System.exit(0);
             }
         }, 10000);
+    }
+
+    private Card generateRandomCardAcrossAllTypes() {
+        return switch (random.nextInt(3)) {
+            case 0 -> generateRandomMovementCard();
+            case 1 -> generateRandomDamageCard();
+            default -> generateRandomBlockCard();
+        };
     }
 
     private MovementCard generateRandomMovementCard() {

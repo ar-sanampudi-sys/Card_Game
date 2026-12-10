@@ -13,11 +13,15 @@ import com.mycompany.cardgame.model.*;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class MapPanel extends JPanel {
     private final GameManager gameManager;
+    private Consumer<Tile> onTileHover;
     private MovementCard hoveredMovementCard = null;
     private DamageCard hoveredDamageCard = null;
     private List<int[]> activeAttackTiles = new ArrayList<>();
@@ -32,6 +36,53 @@ public class MapPanel extends JPanel {
             repaint();
         });
         this.attackFlashTimer.setRepeats(false);
+
+        MouseAdapter hoverAdapter = new MouseAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                updateHoveredTile(e.getX(), e.getY());
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (onTileHover != null) {
+                    onTileHover.accept(null);
+                }
+            }
+        };
+        this.addMouseMotionListener(hoverAdapter);
+        this.addMouseListener(hoverAdapter);
+    }
+
+    public void setOnTileHover(Consumer<Tile> onTileHover) {
+        this.onTileHover = onTileHover;
+    }
+
+    private void updateHoveredTile(int mouseX, int mouseY) {
+        if (onTileHover == null || gameManager == null) return;
+
+        int gridCount = MapGenerator.GRID_SIZE;
+        int tileSize = Math.min(getWidth(), getHeight()) / gridCount;
+        if (tileSize < 1) {
+            onTileHover.accept(null);
+            return;
+        }
+
+        int offsetX = (getWidth() - (tileSize * gridCount)) / 2;
+        int offsetY = (getHeight() - (tileSize * gridCount)) / 2;
+
+        int gx = (mouseX - offsetX) / tileSize;
+        int gy = (mouseY - offsetY) / tileSize;
+
+        boolean withinGrid = mouseX >= offsetX && mouseX < offsetX + (tileSize * gridCount)
+                && mouseY >= offsetY && mouseY < offsetY + (tileSize * gridCount)
+                && gx >= 0 && gx < gridCount && gy >= 0 && gy < gridCount;
+
+        if (withinGrid) {
+            onTileHover.accept(gameManager.getMap()[gx][gy]);
+        } else {
+            onTileHover.accept(null);
+        }
     }
 
     public void setHoveredMovementCard(MovementCard card) {
@@ -80,6 +131,8 @@ public class MapPanel extends JPanel {
                     g2d.setColor(new Color(218, 165, 32)); // Gold
                 } else if (tile.getType() == TileType.TRAP) {
                     g2d.setColor(new Color(178, 34, 34));  // Crimson Trap
+                } else if (tile.getType() == TileType.EXIT) {
+                    g2d.setColor(new Color(0, 180, 70));  // Green Exit
                 }
 
                 g2d.fillRect(px, py, tileSize - 1, tileSize - 1);
@@ -184,9 +237,9 @@ public class MapPanel extends JPanel {
             }
         }
 
-        // 7. Render Player (Green Circle)
+        // 7. Render Player (Bright Lime Circle)
         if (player != null) {
-            g2d.setColor(Color.GREEN);
+            g2d.setColor(new Color(140, 255, 120));
             int px = offsetX + (player.getX() * tileSize);
             int py = offsetY + (player.getY() * tileSize);
             g2d.fillOval(px, py, tileSize - 1, tileSize - 1);

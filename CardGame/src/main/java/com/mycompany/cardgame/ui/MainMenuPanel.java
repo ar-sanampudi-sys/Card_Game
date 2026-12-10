@@ -8,170 +8,246 @@ package com.mycompany.cardgame.ui;
  *
  * @author unnud
  */
+
 import com.mycompany.cardgame.engine.GameManager;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class MainMenuPanel extends JPanel {
-
-    private final Consumer<Boolean> onToggleBorderless;
+    private final Runnable onStartGame;
+    private final Consumer<Boolean> onSetBorderless;
     private final Supplier<Boolean> isBorderlessSupplier;
+    private final BufferedImage backgroundImage;
 
-    // Volume settings state (0 to 100%)
-    private int musicVolume = 50;
-    private int sfxVolume = 50;
-
-    public MainMenuPanel(Runnable onStartGame, Consumer<Boolean> onToggleBorderless, Supplier<Boolean> isBorderlessSupplier) {
-        this.onToggleBorderless = onToggleBorderless;
+    public MainMenuPanel(
+            Runnable onStartGame,
+            Consumer<Boolean> onSetBorderless,
+            Supplier<Boolean> isBorderlessSupplier
+    ) {
+        this.onStartGame = onStartGame;
+        this.onSetBorderless = onSetBorderless;
         this.isBorderlessSupplier = isBorderlessSupplier;
+        this.backgroundImage = loadMenuBackground();
 
         this.setLayout(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(10, 10, 10, 10);
-        gbc.gridx = 0;
+        this.setBackground(new Color(18, 15, 24));
 
-        JLabel titleLabel = new JLabel("CARD-PLAYING DUNGEON CRAWLER");
-        titleLabel.setFont(new Font("Serif", Font.BOLD, 22));
-        gbc.gridy = 0;
-        this.add(titleLabel, gbc);
+        JPanel menuBox = new JPanel();
+        menuBox.setLayout(new BoxLayout(menuBox, BoxLayout.Y_AXIS));
+        menuBox.setBackground(new Color(22, 20, 28, 225));
+        menuBox.setBorder(new EmptyBorder(32, 40, 32, 40));
 
-        // Play Button
-        JButton playButton = new JButton("Play Game");
-        playButton.setPreferredSize(new Dimension(160, 40));
-        playButton.addActionListener(e -> onStartGame.run());
-        gbc.gridy = 1;
-        this.add(playButton, gbc);
+        JLabel titleLabel = new JLabel("Card Dungeon Crawler", SwingConstants.CENTER);
+        titleLabel.setForeground(new Color(255, 215, 115));
+        titleLabel.setFont(new Font("Serif", Font.BOLD, 36));
+        titleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        menuBox.add(titleLabel);
+        menuBox.add(Box.createVerticalStrut(28));
 
-        // Options Button
-        JButton optionsButton = new JButton("Options");
-        optionsButton.setPreferredSize(new Dimension(160, 40));
-        optionsButton.addActionListener(e -> showOptionsDialog());
-        gbc.gridy = 2;
-        this.add(optionsButton, gbc);
+        JButton playButton = createStyledButton("Play", new Color(175, 75, 25), new Color(205, 95, 30));
+        playButton.addActionListener(e -> {
+            if (onStartGame != null) {
+                onStartGame.run();
+            }
+        });
+        menuBox.add(playButton);
+        menuBox.add(Box.createVerticalStrut(14));
+
+        JButton debugButton = createStyledButton("Debug Options", new Color(45, 50, 65), new Color(65, 75, 95));
+        debugButton.addActionListener(e -> openDebugOptionsDialog());
+        menuBox.add(debugButton);
+        menuBox.add(Box.createVerticalStrut(14));
+
+        JButton quitButton = createStyledButton("Quit", new Color(45, 50, 65), new Color(65, 75, 95));
+        quitButton.addActionListener(e -> System.exit(0));
+        menuBox.add(quitButton);
+
+        this.add(menuBox);
     }
 
-    private void showOptionsDialog() {
-        JDialog optionsDialog = new JDialog((Frame) null, "Game Options", true);
-        optionsDialog.setLayout(new BorderLayout(10, 10));
-        optionsDialog.setSize(340, 200);
-        optionsDialog.setLocationRelativeTo(this);
+    private void openDebugOptionsDialog() {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        JDialog dialog = new JDialog(owner, "Debug Options", Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
-        JPanel buttonsPanel = new JPanel(new GridLayout(3, 1, 10, 10));
-        buttonsPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        JPanel content = new JPanel(new GridLayout(0, 2, 12, 10));
+        content.setBorder(new EmptyBorder(16, 18, 16, 18));
 
-        JButton volumeBtn = new JButton("Volume Options");
-        volumeBtn.addActionListener(e -> showVolumeOptionsDialog(optionsDialog));
+        JSpinner enemyCountSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getEnemySpawnCount(), 0, 30, 1));
+        JSpinner playerDmgBonusSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getPlayerDamageBonus(), -10, 50, 1));
+        JSpinner enemyDmgBonusSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getEnemyDamageBonus(), -10, 50, 1));
+        JSpinner tileDamageSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getPlayerTrapDamage(), 0, 50, 1));
+        JSpinner playerMaxHpSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getPlayerMaxHealth(), 1, 200, 1));
+        JSpinner enemyMaxHpSpinner = new JSpinner(new SpinnerNumberModel(GameManager.getEnemyMaxHealth(), 1, 200, 1));
 
-        JButton visualBtn = new JButton("Visual Options");
-        visualBtn.addActionListener(e -> showVisualOptionsDialog(optionsDialog));
+        content.add(new JLabel("Enemy Count:"));
+        content.add(enemyCountSpinner);
 
-        JButton gameBtn = new JButton("Game Options");
-        gameBtn.addActionListener(e -> showGameOptionsDialog(optionsDialog));
+        content.add(new JLabel("Player Damage Bonus:"));
+        content.add(playerDmgBonusSpinner);
 
-        buttonsPanel.add(volumeBtn);
-        buttonsPanel.add(visualBtn);
-        buttonsPanel.add(gameBtn);
+        content.add(new JLabel("Enemy Damage Bonus:"));
+        content.add(enemyDmgBonusSpinner);
 
-        optionsDialog.add(buttonsPanel, BorderLayout.CENTER);
-        optionsDialog.setVisible(true);
+        content.add(new JLabel("Tile (Trap) Damage:"));
+        content.add(tileDamageSpinner);
+
+        content.add(new JLabel("Player Max Health:"));
+        content.add(playerMaxHpSpinner);
+
+        content.add(new JLabel("Enemy Max Health:"));
+        content.add(enemyMaxHpSpinner);
+
+        JButton resetDefaultsBtn = new JButton("Reset Defaults");
+        resetDefaultsBtn.addActionListener(e -> {
+            enemyCountSpinner.setValue(3);
+            playerDmgBonusSpinner.setValue(0);
+            enemyDmgBonusSpinner.setValue(0);
+            tileDamageSpinner.setValue(3);
+            playerMaxHpSpinner.setValue(20);
+            enemyMaxHpSpinner.setValue(15);
+        });
+
+        JButton saveBtn = new JButton("Save");
+        saveBtn.addActionListener(e -> {
+            int tileDmg = (Integer) tileDamageSpinner.getValue();
+            GameManager.setEnemySpawnCount((Integer) enemyCountSpinner.getValue());
+            GameManager.setPlayerDamageBonus((Integer) playerDmgBonusSpinner.getValue());
+            GameManager.setEnemyDamageBonus((Integer) enemyDmgBonusSpinner.getValue());
+            GameManager.setPlayerTrapDamage(tileDmg);
+            GameManager.setEnemyTrapDamage(tileDmg);
+            GameManager.setPlayerMaxHealth((Integer) playerMaxHpSpinner.getValue());
+            GameManager.setEnemyMaxHealth((Integer) enemyMaxHpSpinner.getValue());
+            dialog.dispose();
+        });
+
+        JButton cancelBtn = new JButton("Cancel");
+        cancelBtn.addActionListener(e -> dialog.dispose());
+
+        JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttonRow.setBorder(new EmptyBorder(0, 18, 14, 18));
+        buttonRow.add(resetDefaultsBtn);
+        buttonRow.add(cancelBtn);
+        buttonRow.add(saveBtn);
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.add(content, BorderLayout.CENTER);
+        wrapper.add(buttonRow, BorderLayout.SOUTH);
+
+        dialog.setContentPane(wrapper);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
-    private void showVolumeOptionsDialog(JDialog parentDialog) {
-        JDialog volumeDialog = new JDialog(parentDialog, "Volume Options", true);
-        volumeDialog.setLayout(new BorderLayout(10, 10));
-        volumeDialog.setSize(380, 200);
-        volumeDialog.setLocationRelativeTo(parentDialog);
+    private JButton createStyledButton(String text, Color baseColor, Color hoverColor) {
+        JButton button = new JButton(text);
+        button.setPreferredSize(new Dimension(250, 44));
+        button.setMinimumSize(new Dimension(250, 44));
+        button.setMaximumSize(new Dimension(250, 44));
+        button.setAlignmentX(Component.CENTER_ALIGNMENT);
+        button.setFont(new Font("SansSerif", Font.BOLD, 14));
+        button.setFocusPainted(false);
+        button.setBackground(baseColor);
+        button.setForeground(Color.WHITE);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-        JPanel slidersPanel = new JPanel(new GridLayout(2, 1, 10, 10));
-        slidersPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setBackground(hoverColor);
+            }
 
-        // Music Volume Slider
-        JPanel musicPanel = new JPanel(new BorderLayout(5, 5));
-        JLabel musicLabel = new JLabel(" Music Volume: ");
-        JSlider musicSlider = new JSlider(0, 100, musicVolume);
-        musicSlider.setMajorTickSpacing(25);
-        musicSlider.setPaintTicks(true);
-        musicSlider.setPaintLabels(true);
-        musicSlider.addChangeListener(e -> musicVolume = musicSlider.getValue());
-        musicPanel.add(musicLabel, BorderLayout.WEST);
-        musicPanel.add(musicSlider, BorderLayout.CENTER);
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setBackground(baseColor);
+            }
+        });
 
-        // SFX Volume Slider
-        JPanel sfxPanel = new JPanel(new BorderLayout(5, 5));
-        JLabel sfxLabel = new JLabel(" SFX Volume:    ");
-        JSlider sfxSlider = new JSlider(0, 100, sfxVolume);
-        sfxSlider.setMajorTickSpacing(25);
-        sfxSlider.setPaintTicks(true);
-        sfxSlider.setPaintLabels(true);
-        sfxSlider.addChangeListener(e -> sfxVolume = sfxSlider.getValue());
-        sfxPanel.add(sfxLabel, BorderLayout.WEST);
-        sfxPanel.add(sfxSlider, BorderLayout.CENTER);
-
-        slidersPanel.add(musicPanel);
-        slidersPanel.add(sfxPanel);
-
-        volumeDialog.add(slidersPanel, BorderLayout.CENTER);
-        volumeDialog.setVisible(true);
+        return button;
     }
 
-    private void showVisualOptionsDialog(JDialog parentDialog) {
-        JDialog visualDialog = new JDialog(parentDialog, "Visual Options", true);
-        visualDialog.setLayout(new BorderLayout(10, 10));
-        visualDialog.setSize(320, 130);
-        visualDialog.setLocationRelativeTo(parentDialog);
+    private BufferedImage loadMenuBackground() {
+        List<String> candidates = List.of(
+            "/images/dungeon_menu_bg.png",
+            "/images/dungeon_menu_bg.jpg",
+            "/images/temp_c9bc11_1.jpg",
+            "/temp_c9bc11_1.jpg"
+        );
 
-        JPanel contentPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 20));
-        JCheckBox borderlessCheckBox = new JCheckBox("Borderless Windowed Mode");
-        borderlessCheckBox.setSelected(isBorderlessSupplier.get());
-        borderlessCheckBox.addActionListener(e -> onToggleBorderless.accept(borderlessCheckBox.isSelected()));
-        contentPanel.add(borderlessCheckBox);
+        for (String path : candidates) {
+            try (InputStream is = getClass().getResourceAsStream(path)) {
+                if (is != null) {
+                    BufferedImage img = ImageIO.read(is);
+                    if (img != null) return img;
+                }
+            } catch (IOException ignored) {}
+        }
 
-        visualDialog.add(contentPanel, BorderLayout.CENTER);
-        visualDialog.setVisible(true);
+        List<String> fileCandidates = List.of(
+            "src/main/resources/images/dungeon_menu_bg.png",
+            "src/main/resources/images/temp_c9bc11_1.jpg",
+            "images/dungeon_menu_bg.png",
+            "temp_c9bc11_1.jpg"
+        );
+
+        for (String filePath : fileCandidates) {
+            File file = new File(filePath);
+            if (file.exists() && file.isFile()) {
+                try {
+                    BufferedImage img = ImageIO.read(file);
+                    if (img != null) return img;
+                } catch (IOException ignored) {}
+            }
+        }
+
+        return null;
     }
 
-    private void showGameOptionsDialog(JDialog parentDialog) {
-        JDialog gameDialog = new JDialog(parentDialog, "Game Options", true);
-        gameDialog.setLayout(new BorderLayout(10, 10));
-        gameDialog.setSize(400, 220);
-        gameDialog.setLocationRelativeTo(parentDialog);
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2d = (Graphics2D) g.create();
+        int panelW = getWidth();
+        int panelH = getHeight();
 
-        JPanel mainPanel = new JPanel(new GridLayout(2, 1, 10, 10));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        if (backgroundImage != null) {
+            int imgW = backgroundImage.getWidth();
+            int imgH = backgroundImage.getHeight();
 
-        // Player Trap Damage Slider
-        JPanel playerTrapPanel = new JPanel(new BorderLayout(5, 5));
-        JLabel playerTrapLabel = new JLabel(" Player Trap Damage: ");
-        JSlider playerTrapSlider = new JSlider(1, 10, GameManager.getPlayerTrapDamage());
-        playerTrapSlider.setMajorTickSpacing(1);
-        playerTrapSlider.setMinorTickSpacing(1);
-        playerTrapSlider.setPaintTicks(true);
-        playerTrapSlider.setPaintLabels(true);
-        playerTrapSlider.setSnapToTicks(true);
-        playerTrapSlider.addChangeListener(e -> GameManager.setPlayerTrapDamage(playerTrapSlider.getValue()));
-        playerTrapPanel.add(playerTrapLabel, BorderLayout.WEST);
-        playerTrapPanel.add(playerTrapSlider, BorderLayout.CENTER);
+            double scale = Math.max((double) panelW / imgW, (double) panelH / imgH);
+            int drawW = (int) Math.ceil(imgW * scale);
+            int drawH = (int) Math.ceil(imgH * scale);
+            int drawX = (panelW - drawW) / 2;
+            int drawY = (panelH - drawH) / 2;
 
-        // Enemy Trap Damage Slider
-        JPanel enemyTrapPanel = new JPanel(new BorderLayout(5, 5));
-        JLabel enemyTrapLabel = new JLabel(" Enemy Trap Damage:  ");
-        JSlider enemyTrapSlider = new JSlider(1, 10, GameManager.getEnemyTrapDamage());
-        enemyTrapSlider.setMajorTickSpacing(1);
-        enemyTrapSlider.setMinorTickSpacing(1);
-        enemyTrapSlider.setPaintTicks(true);
-        enemyTrapSlider.setPaintLabels(true);
-        enemyTrapSlider.setSnapToTicks(true);
-        enemyTrapSlider.addChangeListener(e -> GameManager.setEnemyTrapDamage(enemyTrapSlider.getValue()));
-        enemyTrapPanel.add(enemyTrapLabel, BorderLayout.WEST);
-        enemyTrapPanel.add(enemyTrapSlider, BorderLayout.CENTER);
+            g2d.drawImage(backgroundImage, drawX, drawY, drawW, drawH, null);
+        } else {
+            g2d.setColor(new Color(24, 20, 32));
+            g2d.fillRect(0, 0, panelW, panelH);
+        }
 
-        mainPanel.add(playerTrapPanel);
-        mainPanel.add(enemyTrapPanel);
+        RadialGradientPaint vignette = new RadialGradientPaint(
+            new Point(panelW / 2, panelH / 2),
+            Math.max(panelW, panelH) * 0.7f,
+            new float[]{0.3f, 1.0f},
+            new Color[]{new Color(0, 0, 0, 20), new Color(0, 0, 0, 140)}
+        );
+        g2d.setPaint(vignette);
+        g2d.fillRect(0, 0, panelW, panelH);
 
-        gameDialog.add(mainPanel, BorderLayout.CENTER);
-        gameDialog.setVisible(true);
+        g2d.dispose();
     }
 }
